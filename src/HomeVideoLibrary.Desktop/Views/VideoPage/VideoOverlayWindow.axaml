@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:HomeVideoLibrary.UI.Controls"
         xmlns:vp="using:HomeVideoLibrary.Desktop.ViewModels.VideoPage"
         xmlns:local="using:HomeVideoLibrary.Desktop.Views.VideoPage"
         x:Class="HomeVideoLibrary.Desktop.Views.VideoPage.VideoOverlayWindow"
@@ -29,6 +30,16 @@
     <Border x:Name="FullscreenControls" Classes="chassis" VerticalAlignment="Bottom" Padding="16,12,16,14"
             IsVisible="{Binding Fullscreen.AreControlsShown}">
       <StackPanel Spacing="6">
+        <Border Classes="bezel" Padding="12,6" IsVisible="{Binding IsPreviewingOutput}">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Ellipse Width="8" Height="8" Fill="{DynamicResource Vcr.Brush.Amber}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Classes="legend" Foreground="{DynamicResource Vcr.Brush.Amber}"
+                       Text="{Binding PreviewBannerText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            <c:PlasticButton Grid.Column="2" Classes="toolbar" Content="BACK TO ORIGINAL"
+                             Command="{Binding ReturnToOriginalCommand}"
+                             ToolTip.Tip="Stop previewing the new copy and return to the original video"/>
+          </Grid>
+        </Border>
         <local:TransportDeck/>
         <TextBlock Classes="meta" Text="{Binding Status}" TextTrimming="CharacterEllipsis"
                    IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>

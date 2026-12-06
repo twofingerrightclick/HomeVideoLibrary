@@ -168,6 +168,118 @@ public sealed class ScrubBarBehaviorTests
         Assert.Null(bar.HoverChapterTitle);
     }
 
+    [AvaloniaFact]
+    public void Dragging_a_range_handle_commits_a_range_without_seeking()
+    {
+        var seeks = new RecordingCommand();
+        var ranges = new RecordingCommand();
+        var events = new List<(TimeSpan Start, TimeSpan End)>();
+        var (window, bar) = Host(new ScrubBar
+        {
+            Duration = Length,
+            RangeStart = TimeSpan.FromMinutes(10),
+            RangeEnd = TimeSpan.FromMinutes(30),
+            IsRangeEditable = true,
+            SeekCommand = seeks,
+            RangeChangedCommand = ranges,
+        });
+        bar.RangeChanged += (_, e) => events.Add((e.Start, e.End));
+
+        try
+        {
+            // Grab the left handle at 25% (10 min) and drag to 40% (16 min).
+            window.MouseDown(At(bar, 0.25), MouseButton.Left);
+            window.MouseMove(At(bar, 0.40));
+            Assert.Empty(seeks.Calls);
+            Assert.Empty(ranges.Calls);
+            window.MouseUp(At(bar, 0.40), MouseButton.Left);
+
+            Assert.Empty(seeks.Calls);
+            var committed = Assert.IsType<ScrubRange>(Assert.Single(ranges.Calls));
+            Assert.InRange(committed.Start.TotalMinutes, 15, 17);
+            Assert.Equal(TimeSpan.FromMinutes(30), committed.End);
+            Assert.Single(events);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Escape_cancels_a_range_handle_drag_without_committing()
+    {
+        var ranges = new RecordingCommand();
+        var (window, bar) = Host(new ScrubBar
+        {
+            Duration = Length,
+            RangeStart = TimeSpan.FromMinutes(10),
+            RangeEnd = TimeSpan.FromMinutes(30),
+            IsRangeEditable = true,
+            RangeChangedCommand = ranges,
+        });
+
+        try
+        {
+            window.MouseDown(At(bar, 0.25), MouseButton.Left);
+            window.MouseMove(At(bar, 0.45));
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.LeftMouseButton);
+            window.MouseUp(At(bar, 0.45), MouseButton.Left);
+
+            Assert.Empty(ranges.Calls);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Dragging_a_handle_past_the_other_clamps_to_a_valid_range()
+    {
+        var ranges = new RecordingCommand();
+        var (window, bar) = Host(new ScrubBar
+        {
+            Duration = Length,
+            RangeStart = TimeSpan.FromMinutes(10),
+            RangeEnd = TimeSpan.FromMinutes(20),
+            IsRangeEditable = true,
+            RangeChangedCommand = ranges,
+        });
+
+        try
+        {
+            window.MouseDown(At(bar, 0.25), MouseButton.Left);
+            window.MouseMove(At(bar, 0.90));
+            window.MouseUp(At(bar, 0.90), MouseButton.Left);
+
+            var committed = Assert.IsType<ScrubRange>(Assert.Single(ranges.Calls));
+            Assert.True(committed.Start < committed.End);
+            Assert.Equal(TimeSpan.FromMinutes(20), committed.End);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Clicking_a_range_bracket_seeks_normally_when_not_editable()
+    {
+        var seeks = new RecordingCommand();
+        var ranges = new RecordingCommand();
+        var (window, bar) = Host(new ScrubBar
+        {
+            Duration = Length,
+            RangeStart = TimeSpan.FromMinutes(10),
+            RangeEnd = TimeSpan.FromMinutes(30),
+            IsRangeEditable = false,
+            SeekCommand = seeks,
+            RangeChangedCommand = ranges,
+        });
+
+        try
+        {
+            window.MouseDown(At(bar, 0.25), MouseButton.Left);
+            window.MouseUp(At(bar, 0.25), MouseButton.Left);
+
+            Assert.Single(seeks.Calls);
+            Assert.Empty(ranges.Calls);
+        }
+        finally { window.Close(); }
+    }
+
     private sealed class NullTitledMark(TimeSpan start) : IChapterMark
     {
         public TimeSpan Start { get; } = start;

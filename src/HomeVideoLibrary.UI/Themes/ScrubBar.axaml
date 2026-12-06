@@ -12,6 +12,7 @@
   <BoxShadows x:Key="Vcr.Shadow.Scrub.Groove">0 1 3 0 #E6000000 inset, 0 1 0 0 #1AFFFFFF</BoxShadows>
   <BoxShadows x:Key="Vcr.Shadow.Scrub.Played">0 0 5 0 #59FF5040</BoxShadows>
   <SolidColorBrush x:Key="Vcr.Brush.Scrub.RangeFill" Color="{StaticResource Vcr.Color.Yellow}" Opacity="0.22"/>
+  <SolidColorBrush x:Key="Vcr.Brush.Scrub.RangeOutside" Color="#88000000"/>
   <x:Double x:Key="Vcr.Size.ScrubPreview.Width">176</x:Double>
   <x:Double x:Key="Vcr.Size.ScrubPreview.Height">99</x:Double>
   <BoxShadows x:Key="Vcr.Shadow.Scrub.Tooltip">0 1 0 0 #1AFFFFFF inset, 0 4 10 0 #A6000000</BoxShadows>
@@ -37,6 +38,7 @@
     <Setter Property="MarkerBrush" Value="{DynamicResource Vcr.Brush.Yellow}"/>
     <Setter Property="RangeBrush" Value="{DynamicResource Vcr.Brush.Yellow}"/>
     <Setter Property="RangeFillBrush" Value="{DynamicResource Vcr.Brush.Scrub.RangeFill}"/>
+    <Setter Property="RangeOutsideBrush" Value="{DynamicResource Vcr.Brush.Scrub.RangeOutside}"/>
     <Setter Property="ThumbBrush" Value="{DynamicResource Vcr.Brush.Plastic}"/>
     <Setter Property="ThumbIndexBrush" Value="{DynamicResource Vcr.Brush.Red.Led}"/>
     <Setter Property="GrooveShadow" Value="{DynamicResource Vcr.Shadow.Scrub.Groove}"/>
@@ -110,6 +112,10 @@
       <Setter Property="ThumbShadow" Value="{DynamicResource Vcr.Shadow.Cap.Hover}"/>
     </Style>
     <Style Selector="^:scrubbing">
+      <Setter Property="HoverExpansion" Value="1"/>
+    </Style>
+    <Style Selector="^:range-handle">
+      <Setter Property="Cursor" Value="SizeWestEast"/>
       <Setter Property="HoverExpansion" Value="1"/>
     </Style>
     <Style Selector="^:focus-visible">

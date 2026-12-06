@@ -62,14 +62,28 @@
     </Border>
 
     <Grid x:Name="Body" Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
-      <Grid RowDefinitions="*,Auto,Auto">
+      <Grid RowDefinitions="*,Auto,Auto,Auto">
         <Border Background="{DynamicResource Vcr.Brush.Chassis.Deep}" MinHeight="160">
           <vlc:VideoView x:Name="Video" MediaPlayer="{Binding Player.Surface.MediaPlayer, Mode=OneWay}"/>
         </Border>
-        <Border Grid.Row="1" Classes="chassis" Padding="12,10,12,8" IsVisible="{Binding !Fullscreen.IsFullscreen}">
+        <Border Grid.Row="1" Classes="chassis" Padding="12,8,12,0"
+                IsVisible="{Binding ShowInlinePreviewBanner}">
+          <Border Classes="bezel" Padding="12,6">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource Vcr.Brush.Amber}" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Classes="legend" Foreground="{DynamicResource Vcr.Brush.Amber}"
+                         Text="{Binding PreviewBannerText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                         AutomationProperties.LiveSetting="Polite"/>
+              <c:PlasticButton Grid.Column="2" Classes="toolbar" Content="BACK TO ORIGINAL"
+                               Command="{Binding ReturnToOriginalCommand}"
+                               ToolTip.Tip="Stop previewing the new copy and return to the original video (Esc)"/>
+            </Grid>
+          </Border>
+        </Border>
+        <Border Grid.Row="2" Classes="chassis" Padding="12,10,12,8" IsVisible="{Binding !Fullscreen.IsFullscreen}">
           <local:TransportDeck/>
         </Border>
-        <Border Grid.Row="2" Classes="chassis" Padding="14,0,14,8" IsVisible="{Binding !Fullscreen.IsFullscreen}">
+        <Border Grid.Row="3" Classes="chassis" Padding="14,0,14,8" IsVisible="{Binding !Fullscreen.IsFullscreen}">
           <StackPanel Spacing="2">
             <TextBlock Classes="meta" TextWrapping="Wrap" Foreground="{DynamicResource Vcr.Brush.Amber}" IsVisible="{Binding Details.HasExternalChange}"
                        Text="This video changed outside this page. SAVE keeps your version; REVERT loads the new one."/>

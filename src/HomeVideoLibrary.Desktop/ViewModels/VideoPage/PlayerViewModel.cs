@@ -33,7 +33,8 @@ public sealed class PlayerViewModel : ViewModelBase, IAsyncDisposable
     private static readonly TimeSpan SeekSettle = TimeSpan.FromSeconds(2);
 
     private readonly IVideoPlayback _playback;
-    private readonly string _path;
+    private string _path;
+    private TimeSpan _duration;
     private readonly Action<Action> _post;
     private readonly Action<string> _report;
     private readonly TimeProvider _time;
@@ -55,7 +56,7 @@ public sealed class PlayerViewModel : ViewModelBase, IAsyncDisposable
     public PlayerViewModel(IVideoPlayback playback, string path, TimeSpan duration, Action<Action> post, Action<string> report,
         double volume = 0.8, bool isMuted = false, TimeProvider? time = null)
     {
-        _playback = playback; _path = path; Duration = duration; _post = post; _report = report;
+        _playback = playback; _path = path; _duration = duration; _post = post; _report = report;
         _time = time ?? TimeProvider.System;
         _volume = Math.Clamp(volume, 0, 1); _isMuted = isMuted;
         _playback.Updated += PlaybackUpdated;
@@ -76,7 +77,11 @@ public sealed class PlayerViewModel : ViewModelBase, IAsyncDisposable
         private set { if (SetProperty(ref _state, value)) PlayPauseCommand.RaiseCanExecuteChanged(); }
     }
 
-    public TimeSpan Duration { get; }
+    public TimeSpan Duration
+    {
+        get => _duration;
+        private set => SetProperty(ref _duration, value);
+    }
 
     /// <summary>Where playback is, as last reported by the player, or the target of the latest seek until the player
     /// reports from there.</summary>
@@ -140,6 +145,27 @@ public sealed class PlayerViewModel : ViewModelBase, IAsyncDisposable
         return Enqueue(() => OpenCoreAsync(play, cancellationToken));
     }
 
+    /// <summary>Closes the current media and opens another file on the same surface (for example, previewing a freshly
+    /// trimmed copy and returning to the original). Serialized on the lifecycle queue.</summary>
+    public Task SwitchSourceAsync(string path, TimeSpan duration, TimeSpan startAt, bool play, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return Enqueue(async () =>
+        {
+            if (_lifetime.IsCancellationRequested) return;
+            cancellationToken.ThrowIfCancellationRequested();
+            await CloseCoreAsync(PlaybackState.Idle);
+            if (_lifetime.IsCancellationRequested) return;
+            cancellationToken.ThrowIfCancellationRequested();
+            _path = path;
+            Duration = duration;
+            _queuedSeek = null;
+            _lastSeek = null;
+            Position = Clamp(startAt);
+            await OpenCoreAsync(play, cancellationToken);
+        });
+    }
+
     /// <summary>Closes the player, runs <paramref name="work"/> (which needs the file without a reader), and then starts
     /// reopening at the latest position, playing if it was playing. Completes when <paramref name="work"/> does; seeks
     /// made meanwhile move where playback resumes.</summary>
@@ -196,19 +222,23 @@ public sealed class PlayerViewModel : ViewModelBase, IAsyncDisposable
     private async Task OpenCoreAsync(bool play, CancellationToken cancellationToken)
     {
         if (_lifetime.IsCancellationRequested) return;
+        cancellationToken.ThrowIfCancellationRequested();
         State = PlaybackState.Opening;
         var surface = await _playback.CreatePlayerAsync();
         // Disposal cleared the surface while this was creating it; the close queued after this releases the player.
         if (_lifetime.IsCancellationRequested) return;
         Surface = surface;
-        try { await _playback.StartAsync(_path, Position, play, cancellationToken); }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+        try { await _playback.StartAsync(_path, Position, play, linked.Token); }
         catch
         {
             await CloseCoreAsync(PlaybackState.Failed);
             throw;
         }
+        if (_lifetime.IsCancellationRequested) return;
         await _playback.SetVolumeAsync(EffectiveVolume);
         await ApplySpeedAsync(Speed, 1);
+        if (_lifetime.IsCancellationRequested) return;
         IsPlaying = play;
         State = PlaybackState.Open;
     }
@@ -225,22 +255,34 @@ public sealed class PlayerViewModel : ViewModelBase, IAsyncDisposable
     {
         if (_lifetime.IsCancellationRequested) return;
         var lifetime = _lifetime.Token;
-        try { await Enqueue(() => OpenCoreAsync(play, lifetime)); }
+        try
+        {
+            await Enqueue(async () =>
+            {
+                // If another source switch already opened a file while this release was in flight, do not reopen on top of it.
+                if (_lifetime.IsCancellationRequested || State != PlaybackState.Released) return;
+                await OpenCoreAsync(play, lifetime);
+            });
+        }
         catch (OperationCanceledException) { }
         catch (Exception exception) { _report(exception.Message); }
     }
 
-    private async Task TogglePlayingAsync()
+    /// <summary>Sets playback running or paused when open; starting from a failed state tries opening again.</summary>
+    public async Task SetPlayingAsync(bool play)
     {
+        if (_lifetime.IsCancellationRequested) return;
         if (State == PlaybackState.Failed)
         {
-            await OpenAsync(Position, true, _lifetime.Token);
+            if (play) await OpenAsync(Position, true, _lifetime.Token);
             return;
         }
-        var play = !IsPlaying;
+        if (State != PlaybackState.Open || IsPlaying == play) return;
         await _playback.SetPlayingAsync(play);
-        IsPlaying = play;
+        if (!_lifetime.IsCancellationRequested && State == PlaybackState.Open) IsPlaying = play;
     }
+
+    private Task TogglePlayingAsync() => SetPlayingAsync(!IsPlaying);
 
     private int EffectiveVolume => IsMuted ? 0 : (int)Math.Round(Volume * 100);
 

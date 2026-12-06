@@ -16,12 +16,88 @@
   <Style Selector="c|LcdCounter.unset">
    <Setter Property="Text" Value="-:--:--"/>
   </Style>
+  <Style Selector="c|PlasticButton.rangePreview">
+   <Setter Property="Icon" Value="{StaticResource Vcr.Icon.Play}"/>
+  </Style>
+  <Style Selector="c|PlasticButton.rangePreview.previewing">
+   <Setter Property="Icon" Value="{StaticResource Vcr.Icon.Stop}"/>
+   <Setter Property="Foreground" Value="{DynamicResource Vcr.Brush.Amber}"/>
+  </Style>
  </UserControl.Styles>
  <StackPanel Spacing="12">
-  <c:SectionHeader Title="TRIM">
-   <c:PlasticButton Classes="toolbar" Content="CLEAR" Command="{Binding ClearCommand}" ToolTip.Tip="Clear the in and out points"/>
+  <!-- State 1: Active trim/split job — the ONLY thing visible while working. -->
+  <Border Classes="bezel" Padding="12" IsVisible="{Binding IsWorking}">
+   <StackPanel Spacing="10">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+     <Ellipse Width="8" Height="8" Fill="{DynamicResource Vcr.Brush.Amber}" VerticalAlignment="Center"/>
+     <TextBlock Grid.Column="1" Classes="legend" Foreground="{DynamicResource Vcr.Brush.Amber}"
+                Text="{Binding Job.Title, FallbackValue='WORKING'}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                AutomationProperties.LiveSetting="Polite"/>
+     <c:PlasticButton Grid.Column="2" Classes="toolbar" Content="{Binding Job.CancelLabel, FallbackValue='CANCEL'}"
+                      Command="{Binding Job.CancelCommand}"
+                      ToolTip.Tip="Cancel this edit job"/>
+    </Grid>
+    <ProgressBar Value="{Binding Job.Percent, FallbackValue=0}"
+                 IsIndeterminate="{Binding Job.IsIndeterminate, FallbackValue=False}"
+                 Minimum="0" Maximum="100"
+                 AutomationProperties.Name="Edit progress"/>
+    <TextBlock Classes="meta" Text="{Binding Job.StatusText}" TextWrapping="Wrap"
+               AutomationProperties.LiveSetting="Polite"
+               IsVisible="{Binding Job.StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    <TextBlock Classes="meta" Text="Working in the background — your original stays untouched." TextWrapping="Wrap"/>
+   </StackPanel>
+  </Border>
+
+  <!-- State 2: Post-edit resolve & cleanup — the ONLY thing visible until user clicks DONE. -->
+  <Border Classes="bezel" Padding="8" IsVisible="{Binding HasPostEditResult}">
+   <StackPanel Spacing="8">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+     <TextBlock Classes="legend" Foreground="{DynamicResource Vcr.Brush.Green.Led}"
+                Text="{Binding PostEditHeading}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                AutomationProperties.LiveSetting="Polite"/>
+     <c:PlasticButton Grid.Column="1" Classes="toolbar" Content="DONE"
+                      Command="{Binding DismissPostEditCommand}"
+                      ToolTip.Tip="Close this summary and return to editing"/>
+    </Grid>
+    <TextBlock Classes="meta" Text="{Binding PostEditStatusText}" TextWrapping="Wrap"
+               IsVisible="{Binding PostEditStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    <ItemsControl ItemsSource="{Binding PostEditOutputs}">
+     <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate>
+     </ItemsControl.ItemsPanel>
+     <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="vm:EditableVideoRowViewModel">
+       <local:PostEditVideoRow/>
+      </DataTemplate>
+     </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <ContentControl Content="{Binding PostEditOriginal}" Margin="0,4,0,0"
+                    IsVisible="{Binding PostEditOriginal, Converter={x:Static ObjectConverters.IsNotNull}}">
+     <ContentControl.DataTemplates>
+      <DataTemplate DataType="vm:EditableVideoRowViewModel"><local:PostEditVideoRow/></DataTemplate>
+     </ContentControl.DataTemplates>
+    </ContentControl>
+    <TextBlock Classes="meta" Text="{Binding PostEditHint}" TextWrapping="Wrap"/>
+   </StackPanel>
+  </Border>
+
+  <!-- State 3: Edit controls (plus any failed/cancelled notice for retry). -->
+  <StackPanel Spacing="12" IsVisible="{Binding IsEditingControlsShown}">
+   <ContentControl Content="{Binding Job}" IsVisible="{Binding ShowJobCard}">
+    <ContentControl.DataTemplates>
+     <DataTemplate DataType="jobs:JobViewModel"><local:EditJobView/></DataTemplate>
+    </ContentControl.DataTemplates>
+   </ContentControl>
+
+   <c:SectionHeader Title="TRIM">
+   <StackPanel Orientation="Horizontal" Spacing="6">
+    <c:PlasticButton Classes="toolbar rangePreview" Classes.previewing="{Binding IsPreviewingRange}"
+     Content="{Binding PreviewRangeLabel}"
+     Command="{Binding PreviewRangeCommand}" ToolTip.Tip="Play only the kept range from IN to OUT"/>
+    <c:PlasticButton Classes="toolbar" Content="CLEAR" Command="{Binding ClearCommand}" ToolTip.Tip="Clear the in and out points"/>
+   </StackPanel>
   </c:SectionHeader>
-  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
    <c:LegendFrame Legend="IN">
     <c:LcdCounter Classes="small" Hours="Always" HorizontalAlignment="Stretch"
      Value="{Binding In, TargetNullValue={x:Static sys:TimeSpan.Zero}}"
@@ -32,10 +108,18 @@
      Value="{Binding Out, TargetNullValue={x:Static sys:TimeSpan.Zero}}"
      Classes.unset="{Binding Out, Converter={x:Static ObjectConverters.IsNull}}"/>
    </c:LegendFrame>
-   <c:PlasticButton Grid.Row="1" Content="SET IN" HorizontalAlignment="Stretch" Command="{Binding SetInCommand}"
-    ToolTip.Tip="Start the kept range at the playhead (I)"/>
-   <c:PlasticButton Grid.Row="1" Grid.Column="1" Content="SET OUT" HorizontalAlignment="Stretch" Command="{Binding SetOutCommand}"
-    ToolTip.Tip="End the kept range at the playhead (O)"/>
+   <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+    <c:PlasticButton Classes="toolbar" Content="SET IN" HorizontalAlignment="Stretch" Command="{Binding SetInCommand}"
+     ToolTip.Tip="Start the kept range at the playhead (I)"/>
+    <c:PlasticButton Grid.Column="1" Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Previous}"
+     Command="{Binding JumpToInCommand}" ToolTip.Tip="Jump playhead to IN" AutomationProperties.Name="Jump to in point"/>
+   </Grid>
+   <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+    <c:PlasticButton Classes="toolbar" Content="SET OUT" HorizontalAlignment="Stretch" Command="{Binding SetOutCommand}"
+     ToolTip.Tip="End the kept range at the playhead (O)"/>
+    <c:PlasticButton Grid.Column="1" Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Next}"
+     Command="{Binding JumpToOutCommand}" ToolTip.Tip="Jump playhead to OUT" AutomationProperties.Name="Jump to out point"/>
+   </Grid>
    <TextBox Grid.Row="2" x:Name="InField" Text="{Binding InText, UpdateSourceTrigger=LostFocus}" Watermark="h:mm:ss.fff"
     AutomationProperties.Name="In point"/>
    <TextBox Grid.Row="2" Grid.Column="1" x:Name="OutField" Text="{Binding OutText, UpdateSourceTrigger=LostFocus}" Watermark="h:mm:ss.fff"
@@ -45,17 +129,23 @@
    <TextBlock Grid.Row="3" Grid.Column="1" Classes="legend error" Text="{Binding OutTextError}" TextWrapping="Wrap"
     IsVisible="{Binding OutTextError, Converter={x:Static ObjectConverters.IsNotNull}}"/>
   </Grid>
+  <TextBlock Classes="legend" Foreground="{DynamicResource Vcr.Brush.Yellow}" Text="{Binding KeptSummary}" TextWrapping="Wrap"
+   IsVisible="{Binding KeptSummary, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+  <TextBlock Classes="meta" Text="Press I / O to mark IN and OUT, then drag the yellow handles on the timeline." TextWrapping="Wrap"
+   IsVisible="{Binding !HasRange}"/>
   <TextBlock Classes="legend error" Text="{Binding RangeError}" TextWrapping="Wrap"
    IsVisible="{Binding RangeError, Converter={x:Static ObjectConverters.IsNotNull}}"/>
   <StackPanel Orientation="Horizontal" Spacing="10">
    <c:LatchButton Classes="toolbar" Content="PRECISE" IsChecked="{Binding IsPrecise}" VerticalAlignment="Center"
     ToolTip.Tip="Cut at the exact frames, re-encoding a fraction of a second at each cut. Off: cuts snap to keyframes."/>
-   <TextBlock Classes="meta" Text="Frame-accurate cuts" VerticalAlignment="Center"/>
+   <TextBlock Classes="meta" Text="{Binding PreciseLabel}" VerticalAlignment="Center"/>
   </StackPanel>
-  <TextBlock Text="{Binding TrimPlan.Summary}" TextWrapping="Wrap" Classes.pending="{Binding TrimPlan.IsPlanning}"/>
+  <TextBlock Classes="meta" Text="{Binding TrimPlan.BriefSummary}" TextWrapping="Wrap"
+   Classes.pending="{Binding TrimPlan.IsPlanning}" Classes.error="{Binding TrimPlan.IsFailed}"
+   IsVisible="{Binding HasValidRange}"/>
   <StackPanel Orientation="Horizontal" Spacing="6">
-   <c:PlasticButton Classes="primary" Content="{Binding TrimPlan.ActionLabel}" Icon="{StaticResource Vcr.Icon.Scissors}" MinWidth="110"
-    Command="{Binding TrimCommand}" ToolTip.Tip="Save the kept range as a new video"/>
+   <c:PlasticButton Classes="primary" Content="{Binding TrimButtonLabel}" Icon="{StaticResource Vcr.Icon.Scissors}" MinWidth="132"
+    Command="{Binding TrimCommand}" ToolTip.Tip="Create a new trimmed copy — the original stays untouched"/>
    <c:PlasticButton Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Info}" VerticalAlignment="Center"
     ToolTip.Tip="What the trim will do" AutomationProperties.Name="What the trim will do">
     <c:PlasticButton.Flyout>
@@ -70,10 +160,11 @@
   <StackPanel Orientation="Horizontal" Spacing="10">
    <c:LcdCounter Classes="small" Hours="Always" Value="{Binding SplitAt}" Caption="SPLIT"/>
   </StackPanel>
-  <TextBlock Text="{Binding SplitPlan.Summary}" TextWrapping="Wrap" Classes.pending="{Binding SplitPlan.IsPlanning}"/>
+  <TextBlock Classes="meta" Text="{Binding SplitPlan.BriefSummary}" TextWrapping="Wrap"
+   Classes.pending="{Binding SplitPlan.IsPlanning}" Classes.error="{Binding SplitPlan.IsFailed}"/>
   <StackPanel Orientation="Horizontal" Spacing="6">
-   <c:PlasticButton Content="{Binding SplitPlan.ActionLabel}" Icon="{StaticResource Vcr.Icon.Slice}" MinWidth="110"
-    Command="{Binding SplitCommand}" ToolTip.Tip="Save both parts as new videos"/>
+   <c:PlasticButton Content="{Binding SplitButtonLabel}" Icon="{StaticResource Vcr.Icon.Slice}" MinWidth="132"
+    Command="{Binding SplitCommand}" ToolTip.Tip="Create two new video copies — the original stays untouched"/>
    <c:PlasticButton Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Info}" VerticalAlignment="Center"
     ToolTip.Tip="What the split will do" AutomationProperties.Name="What the split will do">
     <c:PlasticButton.Flyout>
@@ -84,16 +175,12 @@
    </c:PlasticButton>
   </StackPanel>
 
-  <c:SectionHeader Title="NEW VIDEO" Margin="0,8,0,0"/>
-  <TextBox Text="{Binding OutputTitle}" Watermark="{Binding TitleWatermark}" AutomationProperties.Name="New video title"/>
-  <TextBlock Classes="legend error" Text="{Binding EditBlocker}"
+  <c:SectionHeader Title="NEW COPY TITLE" Margin="0,8,0,0"/>
+  <TextBox Text="{Binding OutputTitle}" Watermark="{Binding TitleWatermark}" AutomationProperties.Name="New copy title"/>
+  <TextBlock Classes="legend error" Text="{Binding EditBlocker}" TextWrapping="Wrap"
    IsVisible="{Binding EditBlocker, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-  <TextBlock Classes="meta" Text="Every save makes new videos in the background; the original stays as it is." TextWrapping="Wrap"
-   IsVisible="{Binding Job, Converter={x:Static ObjectConverters.IsNull}}"/>
-  <ContentControl Content="{Binding Job}">
-   <ContentControl.DataTemplates>
-    <DataTemplate DataType="jobs:JobViewModel"><local:EditJobView/></DataTemplate>
-   </ContentControl.DataTemplates>
-  </ContentControl>
+   <TextBlock Classes="meta" Text="Trim and split create new copies in the background; the original stays untouched until you trash it." TextWrapping="Wrap"
+    IsVisible="{Binding Job, Converter={x:Static ObjectConverters.IsNull}}"/>
+  </StackPanel>
  </StackPanel>
 </UserControl>

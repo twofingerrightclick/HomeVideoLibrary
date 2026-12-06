@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:HomeVideoLibrary.UI.Controls"
+             xmlns:vm="using:HomeVideoLibrary.Desktop.ViewModels.Editing"
+             xmlns:vp="using:HomeVideoLibrary.Desktop.ViewModels.VideoPage"
+             xmlns:vlc="clr-namespace:LibVLCSharp.Avalonia;assembly=LibVLCSharp.Avalonia"
+             x:Class="HomeVideoLibrary.Desktop.Views.Editing.VideoPreviewDeck"
+             x:DataType="vm:VideoPreviewDeckViewModel">
+  <!-- Reusable compact inline video preview deck with hover-frame scrub bar and VCR transport controls.
+       Note: hosts a LibVLC NativeControlHost, so callers must place it outside any ScrollViewer. -->
+  <UserControl.Styles>
+    <Style Selector="c|PlasticButton.playPause">
+      <Setter Property="Icon" Value="{StaticResource Vcr.Icon.Play}"/>
+    </Style>
+    <Style Selector="c|PlasticButton.playPause.playing">
+      <Setter Property="Icon" Value="{StaticResource Vcr.Icon.Pause}"/>
+    </Style>
+  </UserControl.Styles>
+  <Border Classes="bezel" Padding="12">
+    <StackPanel Spacing="10">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <Ellipse Width="8" Height="8" Fill="{DynamicResource Vcr.Brush.Green.Led}" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Classes="legend" Foreground="{DynamicResource Vcr.Brush.Amber}"
+                   Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite"/>
+      </Grid>
+      <Border Background="{DynamicResource Vcr.Brush.Chassis.Deep}" Height="260" CornerRadius="3" ClipToBounds="True">
+        <vlc:VideoView MediaPlayer="{Binding Player.Surface.MediaPlayer, Mode=OneWay}"/>
+      </Border>
+      <c:ScrubBar AutomationProperties.Name="Video preview timeline"
+                  Duration="{Binding Player.Duration}"
+                  Position="{Binding Player.Position}"
+                  SeekCommand="{Binding Player.SeekCommand}"
+                  HoverTime="{Binding HoverTime, Mode=OneWayToSource}"
+                  HoverPreview="{Binding HoverPreview}"/>
+      <WrapPanel ItemSpacing="12" LineSpacing="8" VerticalAlignment="Center">
+        <c:PlasticButton Classes="transport" Icon="{StaticResource Vcr.Icon.Rewind}" VerticalAlignment="Center"
+                         Command="{Binding Player.SkipCommand}"
+                         CommandParameter="{x:Static vp:PlayerViewModel.RewindStep}"
+                         ToolTip.Tip="Back 10 seconds" AutomationProperties.Name="Rewind 10 seconds"/>
+        <c:PlasticButton Classes="transport playPause" Classes.playing="{Binding Player.IsPlaying}"
+                         MinWidth="76" VerticalAlignment="Center" Foreground="{DynamicResource Vcr.Brush.Green.Led}"
+                         Command="{Binding Player.PlayPauseCommand}"
+                         ToolTip.Tip="Play or pause preview" AutomationProperties.Name="Play or pause preview"/>
+        <c:PlasticButton Classes="transport" Icon="{StaticResource Vcr.Icon.FastForward}" VerticalAlignment="Center"
+                         Command="{Binding Player.SkipCommand}"
+                         CommandParameter="{x:Static vp:PlayerViewModel.LongStep}"
+                         ToolTip.Tip="Forward 10 seconds" AutomationProperties.Name="Fast forward 10 seconds"/>
+        <c:LcdCounter Classes="small" Value="{Binding Player.Position}"
+                      Hours="Always" Caption="TIME" VerticalAlignment="Center"/>
+        <c:LcdCounter Classes="small" Value="{Binding Player.Duration}"
+                      Hours="Always" Caption="TOTAL" VerticalAlignment="Center"/>
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Slider Classes="volume" Width="96" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1"
+                  Value="{Binding Player.Volume, Mode=TwoWay}"
+                  AutomationProperties.Name="Preview volume"/>
+          <c:LatchButton Classes="red toolbar" Icon="{StaticResource Vcr.Icon.Mute}" Content="MUTE"
+                         IsChecked="{Binding Player.IsMuted, Mode=TwoWay}"
+                         ToolTip.Tip="Mute preview audio"/>
+        </StackPanel>
+      </WrapPanel>
+      <TextBlock Classes="meta" Text="{Binding Status}" TextWrapping="Wrap"
+                 AutomationProperties.LiveSetting="Polite"
+                 IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    </StackPanel>
+  </Border>
+</UserControl>

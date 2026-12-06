@@ -7,27 +7,36 @@ namespace HomeVideoLibrary.Desktop.ViewModels.Editing;
 /// <param name="Summary">One line under the controls.</param>
 /// <param name="Details">The info popover: what will happen and why, in plain words.</param>
 /// <param name="RendersVideo">Whether the picture is really re-encoded (the button reads RENDER); the Core plan decides.</param>
-public sealed record PlanDescription(string Summary, string Details, bool RendersVideo)
+/// <param name="Brief">Short secondary readout shown inline; full technical details stay in the info popover.</param>
+public sealed record PlanDescription(string Summary, string Details, bool RendersVideo, string? Brief = null)
 {
     public static PlanDescription Trim(ClipCutPlan plan)
     {
         var kept = plan.ActualEnd - plan.ActualStart;
         var range = $"{Timecode.Format(plan.ActualStart)} – {Timecode.Format(plan.ActualEnd)}";
         var summary = $"Keeps {range} · {(plan.IsLossless ? "lossless" : plan.RendersVideo ? "re-encoded" : "precise")}. {plan.Note}";
+        var brief = plan.IsLossless
+            ? (plan.Note.Contains("snap", StringComparison.OrdinalIgnoreCase) ? "Lossless copy · snaps to keyframes" : "Lossless copy")
+            : plan.RendersVideo
+                ? "Re-encodes selection"
+                : "Exact cuts · mostly lossless";
         var details = plan.IsLossless
             ? $"Saves {range} ({Length(kept)}) as a new video by copying the picture and sound exactly. Nothing is re-encoded, so no quality is lost. {plan.Note}"
             : plan.RendersVideo
                 ? $"Saves {range} ({Length(kept)}). No keyframe falls inside this range, so all of it is re-encoded: {Length(kept)} of video to render."
                 : $"Saves {range} ({Length(kept)}). The {Length(plan.ReencodedDuration)} next to the cuts is re-encoded so the clip starts and ends on the exact frames; the other {Length(kept - plan.ReencodedDuration)} is copied exactly.";
-        return new PlanDescription(summary, details, plan.RendersVideo);
+        return new PlanDescription(summary, details, plan.RendersVideo, brief);
     }
 
     public static PlanDescription Split(ClipCutPlan plan)
     {
         var at = Timecode.Format(plan.ActualStart);
+        var brief = plan.Note.Contains("snap", StringComparison.OrdinalIgnoreCase)
+            ? $"Lossless · snaps to {at}"
+            : $"Lossless at {at}";
         return new PlanDescription($"Part 2 starts at {at} · lossless. {plan.Note}",
             $"Saves two new videos: part 1 up to {at} and part 2 from {at} to the end. Both are copied exactly; nothing is re-encoded. {plan.Note}",
-            plan.RendersVideo);
+            plan.RendersVideo, brief);
     }
 
     /// <param name="order">The sources in merge order, for naming the clips.</param>

@@ -532,6 +532,266 @@ public sealed class ClipEditingViewModelTests
         return Task.CompletedTask;
     }
 
+    [Fact]
+    public async Task DraggedRangeUpdatesInOutClearsErrorsAndPlansTrim()
+    {
+        var panel = Panel();
+        panel.InText = "not a time";
+        Assert.NotNull(panel.InTextError);
+
+        panel.ApplyDraggedRangeCommand.Execute(new HomeVideoLibrary.UI.Logic.ScrubRange(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(4)));
+        await PlannedAsync(panel.TrimPlan);
+
+        Assert.Null(panel.InTextError);
+        Assert.Equal(TimeSpan.FromMinutes(1), panel.In);
+        Assert.Equal(TimeSpan.FromMinutes(4), panel.Out);
+        Assert.False(panel.IsRangeEditable); // Hidden until EDIT tab is shown.
+        _host.IsEditShown = true;
+        Assert.True(panel.IsRangeEditable);
+        Assert.Equal("Keeps 3:00 · cuts 7:00", panel.KeptSummary);
+        Assert.Equal("SAVE COPY", panel.TrimButtonLabel);
+        Assert.Equal([(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(4))], _editing.TrimPlans);
+    }
+
+    [Fact]
+    public async Task PreviewSelectionPlaysFromInAndPausesAtOut()
+    {
+        var panel = Panel();
+        panel.InText = "1:00";
+        panel.OutText = "2:00";
+
+        await panel.PreviewRangeCommand.ExecuteAsync();
+
+        Assert.True(panel.IsPreviewingRange);
+        Assert.Equal("STOP", panel.PreviewRangeLabel);
+        Assert.Equal(TimeSpan.FromMinutes(1), _host.Playhead);
+        Assert.False(_host.IsPlayheadResting);
+
+        _host.Playhead = TimeSpan.FromSeconds(90);
+        Assert.True(panel.IsPreviewingRange);
+
+        _host.Playhead = TimeSpan.FromMinutes(2);
+        Assert.False(panel.IsPreviewingRange);
+        Assert.Equal("PREVIEW", panel.PreviewRangeLabel);
+        Assert.True(_host.IsPlayheadResting);
+    }
+
+    [Fact]
+    public void JumpToInAndOutMoveThePlayheadToTheRangeBounds()
+    {
+        var panel = Panel();
+        Assert.False(panel.JumpToInCommand.CanExecute(null));
+        Assert.False(panel.JumpToOutCommand.CanExecute(null));
+
+        panel.InText = "1:30";
+        panel.OutText = "4:15";
+        Assert.True(panel.JumpToInCommand.CanExecute(null));
+        Assert.True(panel.JumpToOutCommand.CanExecute(null));
+
+        panel.JumpToInCommand.Execute(null);
+        Assert.Equal(TimeSpan.FromSeconds(90), _host.Playhead);
+
+        panel.JumpToOutCommand.Execute(null);
+        Assert.Equal(TimeSpan.FromSeconds(255), _host.Playhead);
+    }
+
+    [Fact]
+    public Task CompletedTrimBuildsPostEditRowsForPreviewRenameAndTrash() => UiThread.Run(async () =>
+    {
+        var output = Video("Source · trim", TimeSpan.FromMinutes(3));
+        var renamed = new List<(Guid Id, string Title)>();
+        var trashed = new List<Guid>();
+        var opened = new List<Guid>();
+        var released = new List<Guid>();
+        _host.ReleaseHook = id => released.Add(id);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _editing.Trim = async (_, _) => { await release.Task; return [output]; };
+        var postEdit = new PostEditActions
+        {
+            RenameAsync = (id, title, _) => { renamed.Add((id, title)); return Task.CompletedTask; },
+            TrashAsync = ids => { trashed.AddRange(ids); return Task.FromResult<TrashRequest?>(null); },
+            OpenVideoAsync = id => { opened.Add(id); return Task.CompletedTask; },
+            ResolveVideo = id => id == output.Id ? new PostEditVideoTarget(output, "/tmp/trimmed.mkv") : null,
+            CreatePlayback = () => throw new NotSupportedException(),
+            Post = action => action(),
+        };
+        var panel = new TrimPanelViewModel(new ClipEdits(_editing, _jobs, videos => { _published.AddRange(videos); return Task.CompletedTask; }) { PostEdit = postEdit }, _host, _time);
+
+        panel.InText = "1:00";
+        panel.OutText = "4:00";
+        await PlannedAsync(panel.TrimPlan);
+        Assert.Equal("Lossless copy", panel.TrimPlan.BriefSummary);
+        Assert.True(panel.IsEditingControlsShown);
+        Assert.False(panel.IsWorking);
+        Assert.False(panel.HasPostEditResult);
+
+        panel.TrimCommand.Execute(null);
+        Assert.True(panel.IsWorking);
+        Assert.False(panel.IsEditingControlsShown);
+        Assert.False(panel.HasPostEditResult);
+        Assert.False(panel.SetInCommand.CanExecute(null));
+
+        release.SetResult();
+        await panel.Job!.Completion;
+        await UiThread.Settle();
+
+        Assert.False(panel.IsEditingControlsShown);
+        Assert.False(panel.IsWorking);
+        Assert.True(panel.HasPostEditResult);
+        Assert.False(panel.ShowJobCard);
+        Assert.Equal("TRIMMED COPY READY", panel.PostEditHeading);
+        var copyRow = Assert.Single(panel.PostEditOutputs);
+        Assert.Equal("TRIMMED COPY", copyRow.RoleBadge);
+        Assert.NotNull(panel.PostEditOriginal);
+        Assert.Equal("ORIGINAL", panel.PostEditOriginal!.RoleBadge);
+
+        // Adopt original's title and save it on the trimmed copy.
+        Assert.NotNull(copyRow.AdoptTitleCommand);
+        copyRow.AdoptTitleCommand!.Execute(null);
+        await copyRow.SaveTitleCommand.ExecuteAsync();
+        Assert.Equal([(output.Id, "Source")], renamed);
+        Assert.Contains(output.Id, released);
+
+        // Preview toggles the host into preview mode and disables original-timeline edit commands.
+        await copyRow.PreviewCommand!.ExecuteAsync();
+        Assert.Equal(output.Id, _host.PreviewingVideoId);
+        Assert.True(copyRow.IsPreviewing);
+        Assert.False(panel.SetInCommand.CanExecute(null));
+        Assert.False(panel.SetOutCommand.CanExecute(null));
+        Assert.False(panel.TrimCommand.CanExecute(null));
+
+        // Trash original delegates to PostEdit.TrashAsync.
+        await panel.PostEditOriginal.TrashCommand!.ExecuteAsync();
+        Assert.Equal([_host.Source.Id], trashed);
+
+        // Open navigates to the new copy.
+        await copyRow.OpenCommand!.ExecuteAsync();
+        Assert.Equal([output.Id], opened);
+
+        // Dismiss returns to original, clears the post-edit card, and returns to the edit controls.
+        await panel.DismissPostEditCommand.ExecuteAsync();
+        Assert.Null(_host.PreviewingVideoId);
+        Assert.False(panel.HasPostEditResult);
+        Assert.False(panel.IsWorking);
+        Assert.True(panel.IsEditingControlsShown);
+        Assert.False(panel.ShowJobCard);
+        Assert.True(panel.SetInCommand.CanExecute(null));
+        panel.Dispose();
+    });
+
+    [Fact]
+    public Task CompletedSplitBuildsTwoPartRowsAndOriginalRow() => UiThread.Run(async () =>
+    {
+        var part1 = Video("Source · part 1", TimeSpan.FromMinutes(4));
+        var part2 = Video("Source · part 2", TimeSpan.FromMinutes(6));
+        _editing.Split = (_, _) => Task.FromResult<IReadOnlyList<LibraryVideo>>([part1, part2]);
+        _host.IsEditShown = true;
+        _host.Playhead = TimeSpan.FromMinutes(4);
+        var panel = Panel();
+        await PlannedAsync(panel.SplitPlan);
+
+        panel.SplitCommand.Execute(null);
+        await panel.Job!.Completion;
+        await UiThread.Settle();
+
+        Assert.True(panel.HasPostEditResult);
+        Assert.Equal("SPLIT COPIES READY", panel.PostEditHeading);
+        Assert.Equal(["PART 1", "PART 2"], panel.PostEditOutputs.Select(r => r.RoleBadge).ToArray());
+        Assert.NotNull(panel.PostEditOriginal);
+        panel.Dispose();
+    });
+
+    [Fact]
+    public async Task MergePageRemovesClipUpdatesOrderNumbersAndStopsShowingRemovedClip()
+    {
+        var page = Merge(3);
+        await page.LoadAsync();
+        await page.Plan.Completion;
+        var second = page.Sources[1];
+        Assert.Equal([1, 2, 3], page.Sources.Select(s => s.OrderNumber).ToArray());
+        Assert.True(page.RemoveSourceCommand.CanExecute(second));
+        Assert.True(page.Shows(second.Video.Id));
+
+        page.RemoveSourceCommand.Execute(second);
+        await PlannedAsync(page.Plan);
+
+        Assert.Equal(2, page.Sources.Count);
+        Assert.Equal([1, 2], page.Sources.Select(s => s.OrderNumber).ToArray());
+        Assert.False(page.Shows(second.Video.Id));
+        Assert.False(page.RemoveSourceCommand.CanExecute(page.Sources[0]));
+        await page.DisposeAsync();
+    }
+
+    [Fact]
+    public Task CompletedMergeLoadsInlinePreviewAllowsRenamingAnyFileAndBatchTrashingOriginals() => UiThread.Run(async () =>
+    {
+        var clip1 = Video("Beach Day", TimeSpan.FromMinutes(2));
+        var clip2 = Video("Sunset", TimeSpan.FromMinutes(3));
+        var merged = Video("Merged home video", TimeSpan.FromMinutes(5));
+        _editing.Merge = (_, _) => Task.FromResult<IReadOnlyList<LibraryVideo>>([merged]);
+
+        var renamed = new List<(Guid Id, string Title)>();
+        var trashed = new List<IReadOnlyCollection<Guid>>();
+        var playback = new FakeMergePlayback();
+        var videosById = new Dictionary<Guid, (LibraryVideo Video, string Path)>
+        {
+            [clip1.Id] = (clip1, "/tmp/clip1.mkv"),
+            [clip2.Id] = (clip2, "/tmp/clip2.mkv"),
+            [merged.Id] = (merged, "/tmp/merged.mkv"),
+        };
+        var postEdit = new PostEditActions
+        {
+            RenameAsync = (id, title, _) => { renamed.Add((id, title)); return Task.CompletedTask; },
+            TrashAsync = ids => { trashed.Add(ids); return Task.FromResult<TrashRequest?>(null); },
+            OpenVideoAsync = _ => Task.CompletedTask,
+            ResolveVideo = id => videosById.TryGetValue(id, out var entry) ? new PostEditVideoTarget(entry.Video, entry.Path) : null,
+            CreatePlayback = () => playback,
+            Post = action => action(),
+            Time = _time,
+        };
+        var edits = new ClipEdits(_editing, _jobs, _ => Task.CompletedTask) { PostEdit = postEdit };
+        var page = new MergePageViewModel([clip1, clip2], edits, () => Task.CompletedTask, _time);
+
+        await page.LoadAsync();
+        await page.Plan.Completion;
+        page.SaveCommand.Execute(null);
+        await page.Job!.Completion;
+        await UiThread.Settle();
+
+        Assert.True(page.IsMerged);
+        Assert.True(page.HasPreviewPlayer);
+        Assert.NotNull(page.MergedOutputRow);
+        Assert.Equal(2, page.SourceCleanupRows.Count);
+        Assert.Equal(2, page.SelectedForTrashCount);
+
+        // Once merged, Shows() tracks the previewed merged video, NOT the source clips (so trashing sources keeps this page open).
+        Assert.True(page.Shows(merged.Id));
+        Assert.False(page.Shows(clip1.Id));
+        Assert.False(page.Shows(clip2.Id));
+
+        // Rename the merged video using the first clip's title.
+        page.MergedOutputRow!.AdoptTitleCommand!.Execute(null);
+        await page.MergedOutputRow.SaveTitleCommand.ExecuteAsync();
+        Assert.Equal([(merged.Id, "Beach Day")], renamed);
+        Assert.Equal("Beach Day", page.MergedTitle);
+
+        // Rename a source clip inline.
+        page.SourceCleanupRows[1].TitleDraft = "Sunset Raw";
+        await page.SourceCleanupRows[1].SaveTitleCommand.ExecuteAsync();
+        Assert.Equal((clip2.Id, "Sunset Raw"), renamed[^1]);
+
+        // Preview clip1, then batch-trash selected sources -> switches preview back to merged before trashing!
+        await page.SourceCleanupRows[0].PreviewCommand!.ExecuteAsync();
+        Assert.True(page.Shows(clip1.Id));
+        await page.TrashSelectedCommand.ExecuteAsync();
+        Assert.True(page.Shows(merged.Id));
+        Assert.Single(trashed);
+        Assert.Equal([clip1.Id, clip2.Id], trashed[0].ToArray());
+
+        await page.DisposeAsync();
+        Assert.True(playback.Disposed);
+    });
+
     private static LibraryVideo Video(string name, TimeSpan duration) =>
         new(Guid.NewGuid(), $"Videos/{name}.mkv", name, duration, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
 
@@ -542,6 +802,7 @@ public sealed class ClipEditingViewModelTests
         private TimeSpan _playhead;
         private bool _isPlayheadResting = true, _isEditShown;
         private string? _editBlocker;
+        private Guid? _previewingVideoId;
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -550,6 +811,21 @@ public sealed class ClipEditingViewModelTests
         public bool IsPlayheadResting { get => _isPlayheadResting; set => Set(ref _isPlayheadResting, value); }
         public bool IsEditShown { get => _isEditShown; set => Set(ref _isEditShown, value); }
         public string? EditBlocker { get => _editBlocker; set => Set(ref _editBlocker, value); }
+        public Guid? PreviewingVideoId { get => _previewingVideoId; set => Set(ref _previewingVideoId, value); }
+        public Action<Guid>? ReleaseHook { get; set; }
+        public void Seek(TimeSpan position) => Playhead = position;
+        public Task SetPlayingAsync(bool playing) { IsPlayheadResting = !playing; return Task.CompletedTask; }
+        public Task PreviewVideoAsync(LibraryVideo video, string path, CancellationToken cancellationToken = default)
+        {
+            PreviewingVideoId = PreviewingVideoId == video.Id ? null : video.Id;
+            return Task.CompletedTask;
+        }
+        public Task ReturnToOriginalAsync(CancellationToken cancellationToken = default) { PreviewingVideoId = null; return Task.CompletedTask; }
+        public Task RunWithFileReleasedAsync(Guid videoId, Func<Task> work)
+        {
+            ReleaseHook?.Invoke(videoId);
+            return work();
+        }
 
         private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null)
         {
@@ -570,6 +846,7 @@ public sealed class ClipEditingViewModelTests
         public Func<IReadOnlyList<LibraryVideo>, ClipMergePlan> MergePlan { get; set; } =
             sources => new ClipMergePlan(true, 0, $"Merge plan for {sources.Count} clips.");
         public Func<IProgress<ClipEditProgress>?, CancellationToken, Task<IReadOnlyList<LibraryVideo>>>? Trim { get; set; }
+        public Func<IProgress<ClipEditProgress>?, CancellationToken, Task<IReadOnlyList<LibraryVideo>>>? Split { get; set; }
         public Func<IProgress<ClipEditProgress>?, CancellationToken, Task<IReadOnlyList<LibraryVideo>>>? Merge { get; set; }
 
         public Task<ClipCutPlan> PlanTrimAsync(LibraryVideo source, TimeSpan start, TimeSpan end, ClipCutMode mode = ClipCutMode.Precise,
@@ -606,6 +883,21 @@ public sealed class ClipEditingViewModelTests
 
         public Task<IReadOnlyList<LibraryVideo>> SplitAsync(LibraryVideo source, TimeSpan position, string title,
             IProgress<ClipEditProgress>? progress = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<LibraryVideo>>([]);
+            Split is { } split ? split(progress, cancellationToken) : Task.FromResult<IReadOnlyList<LibraryVideo>>([]);
+    }
+
+    private sealed class FakeMergePlayback : HomeVideoLibrary.Desktop.Playback.IVideoPlayback
+    {
+        public long Version { get; private set; }
+        public bool Disposed { get; private set; }
+        public event EventHandler<HomeVideoLibrary.Desktop.Playback.PlaybackUpdate>? Updated { add { } remove { } }
+        public Task<HomeVideoLibrary.Desktop.Playback.VideoSurface> CreatePlayerAsync() => Task.FromResult(new HomeVideoLibrary.Desktop.Playback.VideoSurface(null));
+        public Task StartAsync(string path, TimeSpan startAt, bool play, CancellationToken cancellationToken) { Version++; return Task.CompletedTask; }
+        public Task SetPlayingAsync(bool play) => Task.CompletedTask;
+        public Task SeekAsync(TimeSpan position) => Task.CompletedTask;
+        public Task SetVolumeAsync(int volume) => Task.CompletedTask;
+        public Task SetSpeedAsync(double speed) => Task.CompletedTask;
+        public Task CloseAsync() => Task.CompletedTask;
+        public ValueTask DisposeAsync() { Disposed = true; return ValueTask.CompletedTask; }
     }
 }

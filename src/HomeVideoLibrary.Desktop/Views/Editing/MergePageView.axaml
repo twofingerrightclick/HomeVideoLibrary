@@ -9,22 +9,93 @@
   <Style Selector="TextBlock.pending">
    <Setter Property="Opacity" Value="0.55"/>
   </Style>
+  <Style Selector="Button.timelineBlock">
+   <Setter Property="Background" Value="{DynamicResource Vcr.Brush.Chassis.Raised}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource Vcr.Brush.Chassis.Edge}"/>
+   <Setter Property="BorderThickness" Value="2"/>
+   <Setter Property="CornerRadius" Value="4"/>
+   <Setter Property="Padding" Value="8,6"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  </Style>
+  <Style Selector="Button.timelineBlock:pointerover">
+   <Setter Property="BorderBrush" Value="{DynamicResource Vcr.Brush.Chassis.Highlight}"/>
+  </Style>
+  <Style Selector="Button.timelineBlock.selected">
+   <Setter Property="BorderBrush" Value="{DynamicResource Vcr.Brush.Amber}"/>
+  </Style>
  </UserControl.Styles>
- <Grid RowDefinitions="Auto,*">
-  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" Margin="20,16,20,0">
-   <c:PlasticButton Classes="toolbar" Content="◀ LIBRARY" Command="{Binding BackCommand}" VerticalAlignment="Center"
-    ToolTip.Tip="Back to the library (Esc)"/>
+ <Grid RowDefinitions="Auto,Auto,*">
+  <!-- Top header bar -->
+  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" Margin="20,16,20,0">
+   <c:PlasticButton Classes="toolbar" Icon="{StaticResource Vcr.Icon.Previous}" Content="LIBRARY"
+                    Command="{Binding BackCommand}" VerticalAlignment="Center"
+                    ToolTip.Tip="Back to the library (Esc)"/>
    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
     <TextBlock Classes="title" Text="Merge videos" VerticalAlignment="Center"/>
-    <TextBlock Classes="meta" VerticalAlignment="Center">
+    <TextBlock Classes="meta" VerticalAlignment="Center" IsVisible="{Binding IsEditing}"
+               Text="{Binding Sources.Count, StringFormat='{}{0} clips'}"/>
+    <TextBlock Classes="meta" VerticalAlignment="Center" IsVisible="{Binding !IsEditing}">
      <Run Text="{Binding Sources.Count}"/><Run Text=" clips · "/><Run Text="{Binding TotalDurationText}"/>
     </TextBlock>
    </StackPanel>
+   <c:LcdCounter Grid.Column="2" Classes="small" Value="{Binding TotalDuration}" Hours="Always" Caption="TOTAL"
+                 IsVisible="{Binding IsEditing}" VerticalAlignment="Center"/>
+   <c:PlasticButton Grid.Column="2" Classes="primary toolbar" Content="OPEN FULL PAGE"
+                    Command="{Binding OpenMergedCommand}"
+                    IsVisible="{Binding HasPreviewPlayer}"
+                    VerticalAlignment="Center"
+                    ToolTip.Tip="Open the merged video on its own page to add chapters, tags, and frames"/>
   </Grid>
 
-  <ScrollViewer Grid.Row="1" Margin="0,12,0,0">
-   <StackPanel MaxWidth="720" Margin="20,4,20,20" Spacing="14">
+  <!-- Pinned non-scrolling Inline Preview Deck (NativeControlHost must never sit inside a ScrollViewer). -->
+  <ContentControl Grid.Row="1" Content="{Binding PreviewDeck}" Margin="20,12,20,0" MaxWidth="840" HorizontalAlignment="Stretch"
+                  IsVisible="{Binding HasPreviewPlayer}">
+   <ContentControl.DataTemplates>
+    <DataTemplate DataType="vm:VideoPreviewDeckViewModel"><local:VideoPreviewDeck/></DataTemplate>
+   </ContentControl.DataTemplates>
+  </ContentControl>
+
+  <!-- Scrollable workspace: pre-merge timeline & form, active job progress, or post-merge rename & cleanup cards. -->
+  <ScrollViewer Grid.Row="2" Margin="0,12,0,0">
+   <StackPanel MaxWidth="840" Margin="20,4,20,24" Spacing="16">
+    <!-- Pre-merge: visual timeline, reorderable clip list, plan and save form. -->
     <StackPanel Spacing="14" IsVisible="{Binding IsEditing}">
+     <c:SectionHeader Title="TIMELINE PREVIEW"/>
+     <Border Classes="well" Padding="6">
+      <ItemsControl ItemsSource="{Binding Sources}">
+       <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><local:ProportionalStripPanel Spacing="4" MinItemWidth="56"/></ItemsPanelTemplate>
+       </ItemsControl.ItemsPanel>
+       <ItemsControl.ItemContainerTheme>
+        <ControlTheme TargetType="ContentPresenter" x:DataType="vm:MergeSource">
+         <Setter Property="local:ProportionalStripPanel.Weight" Value="{Binding DurationWeight}"/>
+        </ControlTheme>
+       </ItemsControl.ItemContainerTheme>
+       <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:MergeSource">
+         <Button Classes="timelineBlock" Classes.selected="{Binding IsSelected}"
+                 Command="{Binding $parent[local:MergePageView].((vm:MergePageViewModel)DataContext).SelectSourceCommand}"
+                 CommandParameter="{Binding}"
+                 ToolTip.Tip="{Binding TimelineToolTip}"
+                 AutomationProperties.Name="{Binding TimelineAccessibleName}">
+          <StackPanel Spacing="4">
+           <Border Height="4" CornerRadius="2"
+                   Background="{Binding AccentKey, Converter={x:Static views:ResourceConverter.Instance}}"/>
+           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4">
+            <TextBlock Classes="legend" Text="{Binding OrderNumber, StringFormat='#{0}'}"
+                       Foreground="{DynamicResource Vcr.Brush.Amber}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Classes="meta" Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center"/>
+           </Grid>
+           <TextBlock Classes="meta" Text="{Binding DurationText}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+         </Button>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </Border>
+
      <c:SectionHeader Title="PLAY ORDER">
       <StackPanel Orientation="Horizontal" Spacing="6">
        <c:PlasticButton Classes="toolbar" Content="MOVE UP" Command="{Binding MoveUpCommand}" ToolTip.Tip="Move the selected clip earlier (Alt+↑)"/>
@@ -36,11 +107,27 @@
        AutomationProperties.Name="Clips in play order">
        <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:MergeSource">
-         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-          <Border Width="6" Height="22" CornerRadius="2" VerticalAlignment="Center"
+         <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+          <TextBlock Classes="legend" Text="{Binding OrderNumber}" Width="18" TextAlignment="Right"
+                     Foreground="{DynamicResource Vcr.Brush.Legend.Dim}" VerticalAlignment="Center"/>
+          <Border Grid.Column="1" Width="6" Height="22" CornerRadius="2" VerticalAlignment="Center"
            Background="{Binding AccentKey, Converter={x:Static views:ResourceConverter.Instance}}"/>
-          <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-          <TextBlock Grid.Column="2" Classes="meta" Text="{Binding DurationText}" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="2" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="3" Classes="meta" Text="{Binding DurationText}" VerticalAlignment="Center"/>
+          <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+           <c:PlasticButton Classes="toolbar" Content="↑" MinWidth="26" Padding="6,0"
+                            Command="{Binding $parent[local:MergePageView].((vm:MergePageViewModel)DataContext).MoveItemUpCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="Move earlier"
+                            AutomationProperties.Name="{Binding MoveUpAccessibleName}"/>
+           <c:PlasticButton Classes="toolbar" Content="↓" MinWidth="26" Padding="6,0"
+                            Command="{Binding $parent[local:MergePageView].((vm:MergePageViewModel)DataContext).MoveItemDownCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="Move later"
+                            AutomationProperties.Name="{Binding MoveDownAccessibleName}"/>
+           <c:PlasticButton Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Close}"
+                            Command="{Binding $parent[local:MergePageView].((vm:MergePageViewModel)DataContext).RemoveSourceCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="Remove this clip from the merge"
+                            AutomationProperties.Name="{Binding RemoveAccessibleName}"/>
+          </StackPanel>
          </Grid>
         </DataTemplate>
        </ListBox.ItemTemplate>
@@ -50,13 +137,13 @@
      <c:SectionHeader Title="PLAN"/>
      <TextBlock Text="{Binding Plan.Summary}" TextWrapping="Wrap" Classes.pending="{Binding Plan.IsPlanning}"/>
 
-     <TextBlock Classes="legend" Text="NEW VIDEO TITLE"/>
+     <TextBlock Classes="legend" Text="NEW MERGED VIDEO TITLE"/>
      <TextBox Text="{Binding OutputTitle}" Watermark="Merged home video"
-      AutomationProperties.Name="New video title"/>
+      AutomationProperties.Name="New merged video title"/>
 
      <StackPanel Orientation="Horizontal" Spacing="10">
-      <c:PlasticButton Classes="primary" Content="{Binding Plan.ActionLabel}" MinWidth="110" Command="{Binding SaveCommand}"
-       ToolTip.Tip="Save the merged video as a new video"/>
+      <c:PlasticButton Classes="primary" Content="{Binding SaveButtonLabel}" MinWidth="160" Command="{Binding SaveCommand}"
+       ToolTip.Tip="Create a new merged video — your original clips stay untouched"/>
       <c:PlasticButton Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Info}" VerticalAlignment="Center"
        ToolTip.Tip="What the merge will do" AutomationProperties.Name="What the merge will do">
        <c:PlasticButton.Flyout>
@@ -66,7 +153,7 @@
        </c:PlasticButton.Flyout>
       </c:PlasticButton>
      </StackPanel>
-     <TextBlock Classes="meta" Text="Arrange the clips in the order they should play. The merge runs in the background; the originals stay as they are." TextWrapping="Wrap"
+     <TextBlock Classes="meta" Text="Creates a new merged video in the background — your original clips stay untouched until you trash them." TextWrapping="Wrap"
       IsVisible="{Binding Job, Converter={x:Static ObjectConverters.IsNull}}"/>
     </StackPanel>
 
@@ -77,13 +164,55 @@
      </ContentControl.DataTemplates>
     </ContentControl>
 
-    <StackPanel x:Name="MergedPanel" Spacing="8" IsVisible="{Binding IsMerged}">
-     <TextBlock Classes="title" Text="Merged"/>
-     <TextBlock Classes="meta" Text="{Binding Job.StatusText}" TextWrapping="Wrap"/>
-     <Button x:Name="ViewMergedLink" Classes="link" HorizontalAlignment="Left" Command="{Binding Job.OpenCommand}" IsVisible="{Binding Job.CanOpen}"
-      ToolTip.Tip="Open the merged video">
+    <!-- Post-merge rename & cleanup cards (scrollable independently below the pinned preview deck). -->
+    <StackPanel x:Name="MergedPanel" Spacing="14" IsVisible="{Binding IsMerged}">
+     <StackPanel Spacing="4">
+      <TextBlock Classes="title" Text="Merge complete" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock Classes="meta" Text="{Binding Job.StatusText}" TextWrapping="Wrap"/>
+     </StackPanel>
+
+     <!-- Fallback link when running without PostEditActions (e.g., headless tests without playback). -->
+     <Button x:Name="ViewMergedLink" Classes="link" HorizontalAlignment="Left" Command="{Binding Job.OpenCommand}"
+             IsVisible="{Binding !HasPreviewPlayer}"
+             ToolTip.Tip="Open the merged video">
       <TextBlock Text="{Binding MergedTitle, StringFormat='View video: {0}'}" TextWrapping="Wrap"/>
      </Button>
+     <TextBlock Classes="meta" Text="{Binding FallbackPreviewStatus}" TextWrapping="Wrap"
+                AutomationProperties.LiveSetting="Polite"
+                IsVisible="{Binding FallbackPreviewStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+
+     <!-- Merged Output Video Rename Card -->
+     <StackPanel Spacing="8" IsVisible="{Binding MergedOutputRow, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <c:SectionHeader Title="MERGED VIDEO"/>
+      <ContentControl Content="{Binding MergedOutputRow}">
+       <ContentControl.DataTemplates>
+        <DataTemplate DataType="vm:EditableVideoRowViewModel"><local:PostEditVideoRow/></DataTemplate>
+       </ContentControl.DataTemplates>
+      </ContentControl>
+     </StackPanel>
+
+     <!-- Original Clips Rename & Cleanup Section -->
+     <StackPanel Spacing="10" IsVisible="{Binding !!SourceCleanupRows.Count}">
+      <c:SectionHeader Title="ORIGINAL CLIPS"/>
+      <WrapPanel ItemSpacing="6" LineSpacing="6" IsVisible="{Binding HasTrashableSources}">
+       <c:PlasticButton Classes="toolbar" Content="SELECT ALL" Command="{Binding SelectAllSourcesCommand}"/>
+       <c:PlasticButton Classes="toolbar" Content="NONE" Command="{Binding ClearSourceSelectionCommand}"/>
+       <c:PlasticButton Classes="toolbar destructive" Icon="{StaticResource Vcr.Icon.Trash}" Content="{Binding TrashSelectedLabel}"
+                        Command="{Binding TrashSelectedCommand}"
+                        ToolTip.Tip="Move the checked original clips to the Trash (asks to confirm)"/>
+      </WrapPanel>
+      <TextBlock Classes="meta" Text="{Binding OriginalsHelperText}" TextWrapping="Wrap"/>
+      <ItemsControl ItemsSource="{Binding SourceCleanupRows}">
+       <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate>
+       </ItemsControl.ItemsPanel>
+       <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:EditableVideoRowViewModel">
+         <local:PostEditVideoRow/>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
+     </StackPanel>
     </StackPanel>
    </StackPanel>
   </ScrollViewer>

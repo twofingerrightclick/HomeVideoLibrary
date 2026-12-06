@@ -1,3 +1,5 @@
+using HomeVideoLibrary.Infrastructure;
+
 namespace HomeVideoLibrary.Desktop.ViewModels;
 
 /// <summary>A full-window page shown in place of the shelf. The shell creates one per visit (a video, a merge) and
@@ -20,6 +22,9 @@ public abstract class PageViewModel : ViewModelBase, IAsyncDisposable
 
     /// <summary>Runs once after the page's view exists (so native surfaces can bind first).</summary>
     public virtual Task LoadAsync() => Task.CompletedTask;
+
+    /// <summary>Called when the library's snapshot changes while this page is open.</summary>
+    public virtual void OnLibraryChanged(LibrarySnapshot snapshot) { }
 
     /// <summary>Whether the user may leave now. A dirty page asks through <paramref name="interaction"/> and saves or
     /// discards; busy work keeps the page. Returns false to stay.</summary>

@@ -19,16 +19,19 @@
   </UserControl.Styles>
   <StackPanel Spacing="10">
     <c:ScrubBar Margin="6,0"
+                AutomationProperties.Name="Playback timeline"
                 Duration="{Binding Player.Duration}"
                 Position="{Binding Player.Position}"
-                ChapterSegments="{Binding Details.Chapters.Marks}"
+                ChapterSegments="{Binding ScrubChapters}"
                 HighlightedChapterStart="{Binding Details.Chapters.HoveredChapter.Start}"
                 SeekCommand="{Binding Player.SeekCommand}"
                 PreviewMarkerPosition="{Binding ScrubMarker}"
-                RangeStart="{Binding Edit.RangeStart}"
-                RangeEnd="{Binding Edit.RangeEnd}"
-                HoverTime="{Binding Preview.HoverTime, Mode=OneWayToSource}"
-                HoverPreview="{Binding Preview.Image}"/>
+                RangeStart="{Binding ScrubRangeStart}"
+                RangeEnd="{Binding ScrubRangeEnd}"
+                IsRangeEditable="{Binding IsScrubRangeEditable}"
+                RangeChangedCommand="{Binding Edit.ApplyDraggedRangeCommand}"
+                HoverTime="{Binding ScrubHoverTime, Mode=OneWayToSource}"
+                HoverPreview="{Binding ScrubHoverPreview}"/>
     <WrapPanel ItemSpacing="14" LineSpacing="8" VerticalAlignment="Bottom">
       <c:LegendFrame Legend="TRACK SEARCH">
         <StackPanel Orientation="Horizontal" Spacing="4">

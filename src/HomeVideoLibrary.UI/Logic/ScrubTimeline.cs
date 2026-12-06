@@ -9,6 +9,9 @@ public readonly record struct SegmentExtent(double Left, double Right)
     public double Width => Right - Left;
 }
 
+/// <summary>A time range selected on a scrub bar, such as a trim in/out selection.</summary>
+public readonly record struct ScrubRange(TimeSpan Start, TimeSpan End);
+
 /// <summary>Chapter span building, time/position mapping, and segment layout for a scrub bar.</summary>
 public static class ScrubTimeline
 {

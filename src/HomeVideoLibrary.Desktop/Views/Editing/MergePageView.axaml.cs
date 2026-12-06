@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using HomeVideoLibrary.Desktop.ViewModels.Editing;
+using HomeVideoLibrary.Desktop.ViewModels.VideoPage;
 using HomeVideoLibrary.UI.Audio;
 
 namespace HomeVideoLibrary.Desktop.Views.Editing;
@@ -12,15 +13,29 @@ namespace HomeVideoLibrary.Desktop.Views.Editing;
 /// model as the selection.</summary>
 public sealed partial class MergePageView : UserControl
 {
-    private readonly ShortcutRouter _shortcuts;
-    private IDisposable? _windowShortcuts;
+    private readonly ShortcutRouter _tunnelShortcuts;
+    private readonly ShortcutRouter _bubbleShortcuts;
+    private IDisposable? _windowTunnelShortcuts;
+    private IDisposable? _windowBubbleShortcuts;
 
     public MergePageView()
     {
         InitializeComponent();
-        _shortcuts = new ShortcutRouter(Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control)
+        var commandModifiers = Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
+        // Alt+arrows tunnel because the ListBox would otherwise swallow them as plain arrows.
+        _tunnelShortcuts = new ShortcutRouter(commandModifiers)
             .Map(Key.Up, KeyModifiers.Alt, () => Page?.MoveUpCommand, ClickSoundKind.Plastic)
-            .Map(Key.Down, KeyModifiers.Alt, () => Page?.MoveDownCommand, ClickSoundKind.Plastic)
+            .Map(Key.Down, KeyModifiers.Alt, () => Page?.MoveDownCommand, ClickSoundKind.Plastic);
+        // Playback and back shortcuts bubble so focused CheckBoxes, Buttons, Sliders, and ScrubBar handle their keys first.
+        _bubbleShortcuts = new ShortcutRouter(commandModifiers)
+            .Map(Key.Space, KeyModifiers.None, () => Page?.PreviewPlayer?.PlayPauseCommand, ClickSoundKind.Plastic)
+            .Map(Key.K, KeyModifiers.None, () => Page?.PreviewPlayer?.PlayPauseCommand, ClickSoundKind.Plastic)
+            .Map(Key.J, KeyModifiers.None, () => Page?.PreviewPlayer?.SkipCommand, parameter: -PlayerViewModel.LongStep, repeats: true)
+            .Map(Key.L, KeyModifiers.None, () => Page?.PreviewPlayer?.SkipCommand, parameter: PlayerViewModel.LongStep, repeats: true)
+            .Map(Key.Left, KeyModifiers.None, () => Page?.PreviewPlayer?.SkipCommand, parameter: -PlayerViewModel.ShortStep, repeats: true)
+            .Map(Key.Right, KeyModifiers.None, () => Page?.PreviewPlayer?.SkipCommand, parameter: PlayerViewModel.ShortStep, repeats: true)
+            .Map(Key.D0, KeyModifiers.None, () => Page?.PreviewPlayer?.ToggleMuteCommand, ClickSoundKind.Plastic)
+            .Map(Key.NumPad0, KeyModifiers.None, () => Page?.PreviewPlayer?.ToggleMuteCommand, ClickSoundKind.Plastic)
             .Map(Key.Escape, KeyModifiers.None, () => Page?.BackCommand, ClickSoundKind.Plastic);
         AddHandler(KeyDownEvent, LeaveTextEntryOnEscape, RoutingStrategies.Bubble);
         SourceList.ContainerPrepared += SourceRowPrepared;
@@ -30,19 +45,24 @@ public sealed partial class MergePageView : UserControl
     private MergePageViewModel? Page => DataContext as MergePageViewModel;
 
     /// <summary>Takes the shortcuts to the window while the page is shown, so they work whatever has focus (a moved
-    /// row's old container is gone, so focus can be nowhere). They tunnel, because the list would take Alt+arrows as
-    /// plain arrows.</summary>
+    /// row's old container is gone, so focus can be nowhere).</summary>
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        if (TopLevel.GetTopLevel(this) is { } window) _windowShortcuts = _shortcuts.Attach(window, RoutingStrategies.Tunnel);
+        if (TopLevel.GetTopLevel(this) is { } window)
+        {
+            _windowTunnelShortcuts = _tunnelShortcuts.Attach(window, RoutingStrategies.Tunnel);
+            _windowBubbleShortcuts = _bubbleShortcuts.Attach(window, RoutingStrategies.Bubble);
+        }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        _windowShortcuts?.Dispose();
-        _windowShortcuts = null;
+        _windowTunnelShortcuts?.Dispose();
+        _windowBubbleShortcuts?.Dispose();
+        _windowTunnelShortcuts = null;
+        _windowBubbleShortcuts = null;
     }
 
     /// <summary>The list's selection reaches the view model only from the user's clicks and arrows. A reorder replaces

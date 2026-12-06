@@ -67,6 +67,13 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
     private bool _isInspectorOpen;
     private double _inspectorWidth;
     private int _selectedTab;
+    private Guid? _previewingVideoId;
+    private object? _previewingVideoIdBox;
+    private string _previewingTitle = "";
+    private TimeSpan _originalPositionBeforePreview;
+    private bool _hasSavedOriginalPosition;
+    private int _previewGeneration;
+    private ScrubPreviewViewModel? _outputPreview;
 
     public VideoPageViewModel(VideoPageDependencies dependencies)
     {
@@ -92,16 +99,19 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
         MoveToTrashCommand = dependencies.MoveToTrash is { } moveToTrash ? new AsyncCommand(_ => moveToTrash(), onError: Report) : null;
         ToggleInspectorCommand = new RelayCommand(() => IsInspectorOpen = !IsInspectorOpen);
         SelectTabCommand = new RelayCommand<int>(tab => SelectedTab = tab);
-        AddMomentCommand = new RelayCommand(() => AddAnnotation(true), () => Details.Chapters.CanAddMoment);
-        AddChapterCommand = new RelayCommand(() => AddAnnotation(false), () => Details.Chapters.CanAddChapter);
-        MarkInCommand = new RelayCommand(() => { Edit?.SetInAtPlayhead(); ShowTab(InspectorTab.Edit); }, () => Edit is not null);
-        MarkOutCommand = new RelayCommand(() => { Edit?.SetOutAtPlayhead(); ShowTab(InspectorTab.Edit); }, () => Edit is not null);
+        AddMomentCommand = new RelayCommand(() => AddAnnotation(true), () => !IsPreviewingOutput && Details.Chapters.CanAddMoment);
+        AddChapterCommand = new RelayCommand(() => AddAnnotation(false), () => !IsPreviewingOutput && Details.Chapters.CanAddChapter);
+        MarkInCommand = new RelayCommand(() => { Edit?.SetInAtPlayhead(); ShowTab(InspectorTab.Edit); }, () => Edit is { IsEditingControlsShown: true } && !IsPreviewingOutput);
+        MarkOutCommand = new RelayCommand(() => { Edit?.SetOutAtPlayhead(); ShowTab(InspectorTab.Edit); }, () => Edit is { IsEditingControlsShown: true } && !IsPreviewingOutput);
+        ReturnToOriginalCommand = new AsyncCommand(token => ReturnToOriginalAsync(reportReturn: true, token), () => IsPreviewingOutput, onError: Report, context: "Return to original");
         Player.PropertyChanged += PlayerChanged;
+        Preview.PropertyChanged += PreviewChanged;
         Fullscreen.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName != nameof(FullscreenViewModel.IsFullscreen)) return;
             IsImmersive = Fullscreen.IsFullscreen;
             OnPropertyChanged(nameof(IsInspectorShown));
+            OnPropertyChanged(nameof(ShowInlinePreviewBanner));
             OnPropertyChanged(nameof(IEditHost.IsEditShown));
         };
         Details.PropertyChanged += (_, args) =>
@@ -111,6 +121,11 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
         };
         Details.Chapters.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName == nameof(ChaptersPanelViewModel.Marks))
+            {
+                OnPropertyChanged(nameof(ScrubChapters));
+                return;
+            }
             if (args.PropertyName != nameof(ChaptersPanelViewModel.CanAddChapter)) return;
             OnPropertyChanged(nameof(ScrubMarker));
             AddChapterCommand.RaiseCanExecuteChanged();
@@ -119,6 +134,7 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
         if (dependencies.Jobs is { } jobs) jobs.PropertyChanged += JobsChanged;
         // Last: the panel reads the page as its host.
         Edit = dependencies.Edits is { } edits ? new TrimPanelViewModel(edits, this, dependencies.Time) : null;
+        if (Edit is not null) Edit.PropertyChanged += EditChanged;
         if (dependencies.StartTab is { } startTab) ShowTab(startTab);
     }
 
@@ -147,11 +163,77 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
     bool IEditHost.IsPlayheadResting => !Player.IsPlaying;
     bool IEditHost.IsEditShown => SelectedTab == (int)InspectorTab.Edit && IsInspectorShown;
     string? IEditHost.EditBlocker => Details.IsDirty ? UnsavedDetailsMessage : null;
+    void IEditHost.Seek(TimeSpan position) => Player.Seek(position);
+    Task IEditHost.SetPlayingAsync(bool playing) => Player.SetPlayingAsync(playing);
+    Guid? IEditHost.PreviewingVideoId => PreviewingVideoId;
+    Task IEditHost.PreviewVideoAsync(LibraryVideo video, string path, CancellationToken cancellationToken) => PreviewOutputAsync(video, path, cancellationToken);
+    Task IEditHost.ReturnToOriginalAsync(CancellationToken cancellationToken) => ReturnToOriginalAsync(reportReturn: true, cancellationToken);
+    async Task IEditHost.RunWithFileReleasedAsync(Guid videoId, Func<Task> work)
+    {
+        if (videoId == Id && Details.SaveCommand.IsRunning)
+            throw new InvalidOperationException("Wait for the current save on this video to finish before renaming.");
+        if (_dependencies.ReleasePlaybackDuringSave && videoId == (PreviewingVideoId ?? Id))
+            await Player.WhileReleasedAsync(work);
+        else
+            await work();
+    }
 
     /// <summary>Move to Trash, when the library offers it; hidden while null.</summary>
     public ICommand? MoveToTrashCommand { get; }
 
-    public override bool Shows(Guid videoId) => videoId == Id;
+    public override bool Shows(Guid videoId) =>
+        videoId == Id || (Volatile.Read(ref _previewingVideoIdBox) is Guid previewId && previewId == videoId);
+
+    /// <summary>The newly created copy currently previewed in the player, or null when viewing the original.</summary>
+    public Guid? PreviewingVideoId
+    {
+        get => _previewingVideoId;
+        private set
+        {
+            if (!SetProperty(ref _previewingVideoId, value)) return;
+            Volatile.Write(ref _previewingVideoIdBox, value.HasValue ? (object)value.Value : null);
+            if (value is not null) Preview.HoverTime = null;
+            OnPropertyChanged(nameof(IsPreviewingOutput));
+            OnPropertyChanged(nameof(ShowInlinePreviewBanner));
+            OnPropertyChanged(nameof(PreviewBannerText));
+            OnPropertyChanged(nameof(ScrubMarker));
+            OnPropertyChanged(nameof(ScrubChapters));
+            OnPropertyChanged(nameof(ScrubRangeStart));
+            OnPropertyChanged(nameof(ScrubRangeEnd));
+            OnPropertyChanged(nameof(IsScrubRangeEditable));
+            OnPropertyChanged(nameof(ScrubHoverPreview));
+            AddChapterCommand.RaiseCanExecuteChanged();
+            AddMomentCommand.RaiseCanExecuteChanged();
+            MarkInCommand.RaiseCanExecuteChanged();
+            MarkOutCommand.RaiseCanExecuteChanged();
+            ReturnToOriginalCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    public bool IsPreviewingOutput => PreviewingVideoId is not null;
+    public bool ShowInlinePreviewBanner => IsPreviewingOutput && !Fullscreen.IsFullscreen;
+    public string PreviewBannerText => IsPreviewingOutput ? $"PREVIEWING COPY · {_previewingTitle}" : "";
+    public AsyncCommand ReturnToOriginalCommand { get; }
+
+    /// <summary>Chapter marks for the scrub bar: hidden while previewing a trimmed/split output whose timeline differs.</summary>
+    public IReadOnlyList<IChapterMark> ScrubChapters => IsPreviewingOutput ? [] : Details.Chapters.Marks;
+
+    /// <summary>Hover time reported by the scrub bar, routed to whichever video (original or previewed copy) is active.</summary>
+    public TimeSpan? ScrubHoverTime
+    {
+        get => (IsPreviewingOutput ? _outputPreview : Preview)?.HoverTime;
+        set
+        {
+            if ((IsPreviewingOutput ? _outputPreview : Preview) is { } active) active.HoverTime = value;
+        }
+    }
+
+    /// <summary>Hover frame preview for the scrub bar: uses the previewed copy's own frames when previewing an output.</summary>
+    public Avalonia.Media.IImage? ScrubHoverPreview => (IsPreviewingOutput ? _outputPreview : Preview)?.Image;
+
+    public TimeSpan? ScrubRangeStart => IsPreviewingOutput ? null : Edit?.RangeStart;
+    public TimeSpan? ScrubRangeEnd => IsPreviewingOutput ? null : Edit?.RangeEnd;
+    public bool IsScrubRangeEditable => !IsPreviewingOutput && Edit?.IsRangeEditable == true;
 
     public string DisplayTitle => string.IsNullOrWhiteSpace(Details.Title) ? Details.TitleWatermark : Details.Title;
 
@@ -204,7 +286,7 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
     }
 
     /// <summary>Where a new chapter would go, marked on the scrub bar while the CHAPTERS tab is open.</summary>
-    public TimeSpan? ScrubMarker => SelectedTab == (int)InspectorTab.Chapters && Details.Chapters.CanAddChapter ? Player.Position : null;
+    public TimeSpan? ScrubMarker => !IsPreviewingOutput && SelectedTab == (int)InspectorTab.Chapters && Details.Chapters.CanAddChapter ? Player.Position : null;
 
     public AsyncCommand BackCommand { get; }
     /// <summary>Parameter: the album to show.</summary>
@@ -246,7 +328,7 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
 
     /// <summary>Shows a new library snapshot: this video's record (when it changed outside the page), its albums and
     /// the library's tags.</summary>
-    public void OnLibraryChanged(LibrarySnapshot snapshot)
+    public override void OnLibraryChanged(LibrarySnapshot snapshot)
     {
         if (ReferenceEquals(snapshot, _snapshot)) return;
         _snapshot = snapshot;
@@ -255,6 +337,121 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
         OnPropertyChanged(nameof(Albums));
         OnPropertyChanged(nameof(OtherAlbums));
         OnPropertyChanged(nameof(IEditHost.Source));
+        Edit?.SyncFromLibrary(id => snapshot.Find(id) is { IsMissing: false } found ? found.ToLibraryVideo() : null);
+        if (PreviewingVideoId is { } previewId)
+        {
+            if (snapshot.Find(previewId) is { IsMissing: false } previewRecord)
+            {
+                _previewingTitle = previewRecord.Label;
+                OnPropertyChanged(nameof(PreviewBannerText));
+            }
+            else
+            {
+                _ = ReturnToOriginalSafeAsync();
+            }
+        }
+    }
+
+    private async Task PreviewOutputAsync(LibraryVideo video, string path, CancellationToken cancellationToken = default)
+    {
+        if (_lifetime.IsCancellationRequested) return;
+        if (PreviewingVideoId == video.Id)
+        {
+            await ReturnToOriginalAsync(reportReturn: true, cancellationToken);
+            return;
+        }
+        if (!_hasSavedOriginalPosition)
+        {
+            _originalPositionBeforePreview = Player.Position;
+            _hasSavedOriginalPosition = true;
+        }
+        var generation = ++_previewGeneration;
+        _previewingTitle = video.Label;
+        SetOutputPreview(_dependencies.Edits?.PostEdit?.CreateScrubPreview?.Invoke(video.Id));
+        PreviewingVideoId = video.Id;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
+        try
+        {
+            await Player.SwitchSourceAsync(path, video.Duration, TimeSpan.Zero, play: true, linked.Token);
+            if (generation == _previewGeneration && !_lifetime.IsCancellationRequested)
+                Report($"Previewing “{video.Label}”.");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            if (generation != _previewGeneration || _lifetime.IsCancellationRequested) return;
+            Report("Could not preview copy: " + exception.Message);
+            await ReturnToOriginalAsync(reportReturn: false, CancellationToken.None);
+        }
+    }
+
+    private async Task ReturnToOriginalAsync(bool reportReturn = true, CancellationToken cancellationToken = default)
+    {
+        if (_lifetime.IsCancellationRequested || PreviewingVideoId is null) return;
+        var generation = ++_previewGeneration;
+        SetOutputPreview(null);
+        PreviewingVideoId = null;
+        _previewingTitle = "";
+        var record = _snapshot.Find(Id) ?? _dependencies.Record;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, cancellationToken);
+        try
+        {
+            await Player.SwitchSourceAsync(_dependencies.Path, record.Duration, _originalPositionBeforePreview, play: false, linked.Token);
+            if (generation == _previewGeneration && !_lifetime.IsCancellationRequested)
+            {
+                _hasSavedOriginalPosition = false;
+                Details.Chapters.SetPlayhead(Player.Position);
+                if (reportReturn) Report("Returned to original video.");
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception exception)
+        {
+            if (generation == _previewGeneration && !_lifetime.IsCancellationRequested) Report(exception.Message);
+        }
+    }
+
+    private async Task ReturnToOriginalSafeAsync()
+    {
+        try { await ReturnToOriginalAsync(reportReturn: true, CancellationToken.None); }
+        catch (Exception exception) { Report(exception.Message); }
+    }
+
+    private void PreviewChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(ScrubPreviewViewModel.Image)) OnPropertyChanged(nameof(ScrubHoverPreview));
+    }
+
+    private void SetOutputPreview(ScrubPreviewViewModel? next)
+    {
+        if (_outputPreview is { } previous)
+        {
+            previous.PropertyChanged -= PreviewChanged;
+            previous.Dispose();
+        }
+        _outputPreview = next;
+        if (_outputPreview is not null) _outputPreview.PropertyChanged += PreviewChanged;
+        OnPropertyChanged(nameof(ScrubHoverPreview));
+    }
+
+    private void EditChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        switch (args.PropertyName)
+        {
+            case nameof(TrimPanelViewModel.RangeStart):
+                OnPropertyChanged(nameof(ScrubRangeStart));
+                break;
+            case nameof(TrimPanelViewModel.RangeEnd):
+                OnPropertyChanged(nameof(ScrubRangeEnd));
+                break;
+            case nameof(TrimPanelViewModel.IsRangeEditable):
+                OnPropertyChanged(nameof(IsScrubRangeEditable));
+                break;
+            case nameof(TrimPanelViewModel.IsEditingControlsShown):
+                MarkInCommand.RaiseCanExecuteChanged();
+                MarkOutCommand.RaiseCanExecuteChanged();
+                break;
+        }
     }
 
     /// <summary>Waits for a running save, then asks about unsaved changes; the question offers no save that cannot
@@ -262,6 +459,7 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
     public override async Task<bool> CanLeaveAsync(IInteraction interaction, Func<Task>? cancelJobs = null)
     {
         await Details.SaveCommand.Completion;
+        if (Edit is not null) await Edit.SettlePendingRenamesAsync();
         Details.CommitOpenEdits();
         if (!Details.IsDirty) return true;
         switch (await interaction.AskLeaveAsync(DisplayTitle, CannotSave(jobsEnd: cancelJobs is not null)))
@@ -289,7 +487,8 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
     public override Task SettleForCloseAsync()
     {
         Details.Frames.CaptureCommand.Cancel();
-        return Task.WhenAll(Details.SaveCommand.Completion, Details.Frames.CaptureCommand.Completion);
+        return Task.WhenAll(Details.SaveCommand.Completion, Details.Frames.CaptureCommand.Completion,
+            Edit?.SettlePendingRenamesAsync() ?? Task.CompletedTask);
     }
 
     /// <summary>Clears the video surface before anything else (the view must never show a closing player), then lets
@@ -308,8 +507,14 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
             finally
             {
                 Fullscreen.Dispose();
+                SetOutputPreview(null);
+                Preview.PropertyChanged -= PreviewChanged;
                 Preview.Dispose();
-                Edit?.Dispose();
+                if (Edit is not null)
+                {
+                    Edit.PropertyChanged -= EditChanged;
+                    Edit.Dispose();
+                }
                 if (_dependencies.Jobs is { } jobs) jobs.PropertyChanged -= JobsChanged;
                 Details.PruneCaptures();
                 Details.Frames.Dispose();
@@ -350,7 +555,7 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
         switch (args.PropertyName)
         {
             case nameof(PlayerViewModel.Position):
-                Details.Chapters.SetPlayhead(Player.Position);
+                if (!IsPreviewingOutput) Details.Chapters.SetPlayhead(Player.Position);
                 OnPropertyChanged(nameof(ScrubMarker));
                 OnPropertyChanged(nameof(IEditHost.Playhead));
                 break;

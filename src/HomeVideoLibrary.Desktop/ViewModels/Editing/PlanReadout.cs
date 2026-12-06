@@ -32,13 +32,21 @@ public sealed class PlanReadout(TimeProvider time) : ViewModelBase, IDisposable
         private set
         {
             if (!SetProperty(ref _state, value)) return;
-            foreach (var name in new[] { nameof(IsReady), nameof(IsPlanning), nameof(Summary), nameof(Details), nameof(ActionLabel) })
-                OnPropertyChanged(name);
+            OnPropertyChanged(nameof(IsReady));
+            OnPropertyChanged(nameof(IsPlanning));
+            OnPropertyChanged(nameof(IsFailed));
+            OnPropertyChanged(nameof(RendersVideo));
+            OnPropertyChanged(nameof(Summary));
+            OnPropertyChanged(nameof(BriefSummary));
+            OnPropertyChanged(nameof(Details));
+            OnPropertyChanged(nameof(ActionLabel));
         }
     }
 
     public bool IsReady => State is PlanState.Ready;
     public bool IsPlanning => State is PlanState.Planning;
+    public bool IsFailed => State is PlanState.Failed;
+    public bool RendersVideo => State is PlanState.Ready { Plan.RendersVideo: true };
 
     public string Summary => State switch
     {
@@ -48,11 +56,20 @@ public sealed class PlanReadout(TimeProvider time) : ViewModelBase, IDisposable
         _ => "Planning…",
     };
 
+    /// <summary>Short secondary readout shown inline; full technical details live in <see cref="Details"/>.</summary>
+    public string BriefSummary => State switch
+    {
+        PlanState.Ready ready => ready.Plan.Brief ?? ready.Plan.Summary,
+        PlanState.Failed failed => failed.Message,
+        PlanState.Idle idle => idle.Hint,
+        _ => "Checking…",
+    };
+
     /// <summary>The info popover: the plan's explanation, or the same text as <see cref="Summary"/> without one.</summary>
     public string Details => State is PlanState.Ready ready ? ready.Plan.Details : Summary;
 
     /// <summary>The edit button's label: RENDER when a ready plan re-encodes the picture, otherwise SAVE.</summary>
-    public string ActionLabel => State is PlanState.Ready { Plan.RendersVideo: true } ? "RENDER" : "SAVE";
+    public string ActionLabel => RendersVideo ? "RENDER" : "SAVE";
 
     /// <summary>Completes when the latest request has shown its result or been superseded.</summary>
     public Task Completion { get; private set; } = Task.CompletedTask;

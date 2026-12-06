@@ -299,7 +299,7 @@ public sealed class MainWindowViewModel : ViewModelBase
                 return null;
             }
             var sources = selected.Select(record => model.Snapshot.Find(record.Id)!.ToLibraryVideo()).ToArray();
-            return new MergePageViewModel(sources, ClipEditsFor(model), () => NavigateAsync(() => null));
+            return new MergePageViewModel(sources, ClipEditsFor(model), () => NavigateAsync(() => null), _dependencies.Time);
         });
     }
 
@@ -307,7 +307,75 @@ public sealed class MainWindowViewModel : ViewModelBase
         videos.Select(video => CannotOpen(model, video)).FirstOrDefault(reason => reason is not null);
 
     private ClipEdits ClipEditsFor(LibraryModel model) =>
-        new(_dependencies.CreateClipEditing(model.Catalog), Jobs, outputs => PublishOutputsAsync(model, outputs));
+        new(_dependencies.CreateClipEditing(model.Catalog), Jobs, outputs => PublishOutputsAsync(model, outputs))
+        {
+            PostEdit = new PostEditActions
+            {
+                RenameAsync = (videoId, title, token) => RenameVideoTitleAsync(model, videoId, title, token),
+                TrashAsync = ids => ReferenceEquals(_model, model) ? Trash.MoveToTrashAsync(ids) : Task.FromResult<TrashRequest?>(null),
+                OpenVideoAsync = videoId => OpenVideoByIdAsync(model, videoId),
+                ResolveVideo = videoId => ResolveVideo(model, videoId),
+                CreatePlayback = _dependencies.CreatePlayback,
+                CreateScrubPreview = videoId => CreateScrubPreview(model, videoId),
+                Post = _dependencies.Post,
+                Time = _dependencies.Time,
+            },
+        };
+
+    private ScrubPreviewViewModel? CreateScrubPreview(LibraryModel model, Guid videoId)
+    {
+        if (!ReferenceEquals(_model, model) || !ToolsReady || _previews is not { } previews) return null;
+        if (model.Snapshot.Find(videoId) is not { IsMissing: false } record) return null;
+        return new ScrubPreviewViewModel(record, model.GetVideoPath(record), previews, _dependencies.Time);
+    }
+
+    private PostEditVideoTarget? ResolveVideo(LibraryModel model, Guid videoId)
+    {
+        if (!ReferenceEquals(_model, model) || model.Snapshot.Find(videoId) is not { IsMissing: false } record) return null;
+        return new PostEditVideoTarget(record.ToLibraryVideo(), model.GetVideoPath(record));
+    }
+
+    private Task OpenVideoByIdAsync(LibraryModel model, Guid videoId)
+    {
+        if (!ReferenceEquals(_model, model) || model.Snapshot.Find(videoId) is not { } record)
+            return Refuse("That video is no longer in the library.");
+        return OpenVideoAsync(record);
+    }
+
+    /// <summary>Writes a new title into a library video's MKV and refreshes the library index. Refuses while the app is
+    /// switching/closing or while a job or trash request holds the file.</summary>
+    private async Task RenameVideoTitleAsync(LibraryModel model, Guid videoId, string newTitle, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(newTitle))
+            throw new ArgumentException("Enter a title before renaming.", nameof(newTitle));
+
+        var record = EnsureRenameAllowed(model, videoId);
+        var services = _services!;
+        var video = record.ToLibraryVideo();
+        var indexed = new IndexedMetadataService(services.Metadata, model, _backfill);
+        indexed.IndexingFailed += warning => Status = warning;
+        var metadata = await indexed.ReadAsync(video, cancellationToken);
+        // Re-check after the async read in case a job, trash request, or library switch started meanwhile.
+        EnsureRenameAllowed(model, videoId);
+        await indexed.SaveAsync(video, metadata with { Title = newTitle.Trim() }, cancellationToken);
+    }
+
+    private VideoRecord EnsureRenameAllowed(LibraryModel model, Guid videoId)
+    {
+        if (WaitReason is { } reason)
+            throw new InvalidOperationException($"Cannot rename right now. {reason}");
+        if (!ReferenceEquals(_model, model) || _services is null)
+            throw new InvalidOperationException("The library is no longer open.");
+        if (Jobs.Holds(videoId))
+            throw new InvalidOperationException("Wait for the running edit on this video to finish before renaming.");
+        if (Trash.Holds(videoId))
+            throw new InvalidOperationException("This video is being moved to the Trash.");
+        if (model.Snapshot.Find(videoId) is not { } record)
+            throw new InvalidOperationException("That video is no longer in the library.");
+        if (record.IsMissing)
+            throw new InvalidOperationException("The video file is missing, so it cannot be renamed.");
+        return record;
+    }
 
     private static async Task PublishOutputsAsync(LibraryModel model, IReadOnlyList<LibraryVideo> videos)
     {
@@ -641,7 +709,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         Albums.Apply(snapshot);
         Shelf.Apply(snapshot, Albums.Filter);
         Trash.UpdateCommands();
-        (Page as VideoPageViewModel)?.OnLibraryChanged(snapshot);
+        Page?.OnLibraryChanged(snapshot);
         OnPropertyChanged(nameof(Tags)); OnPropertyChanged(nameof(TotalCount));
     }
 

@@ -3,10 +3,13 @@ using HomeVideoLibrary.Core;
 
 namespace HomeVideoLibrary.Desktop.ViewModels.Editing;
 
-/// <summary>What a page needs to start clip edits: the editing service, the queue its render jobs run in, and how
-/// their outputs reach the library.</summary>
+/// <summary>What a page needs to start clip edits: the editing service, the queue its render jobs run in, how
+/// their outputs reach the library, and optional post-edit library actions (rename, trash, open, inline preview).</summary>
 /// <param name="Publish">Publishes committed outputs to the library (see <see cref="ClipEditJob"/>).</param>
-public sealed record ClipEdits(IClipEditingService Service, JobQueue Jobs, Func<IReadOnlyList<LibraryVideo>, Task> Publish);
+public sealed record ClipEdits(IClipEditingService Service, JobQueue Jobs, Func<IReadOnlyList<LibraryVideo>, Task> Publish)
+{
+    public PostEditActions? PostEdit { get; init; }
+}
 
 /// <summary>A clip edit as a background render job: the edit's stages become job progress, its warnings join the
 /// final summary and its outputs are published to the library.</summary>

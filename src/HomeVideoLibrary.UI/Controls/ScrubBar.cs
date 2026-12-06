@@ -15,6 +15,12 @@ public sealed class SeekRequestedEventArgs(TimeSpan time) : RoutedEventArgs(Scru
     public TimeSpan Time { get; } = time;
 }
 
+public sealed class RangeChangedEventArgs(TimeSpan start, TimeSpan end) : RoutedEventArgs(ScrubBar.RangeChangedEvent)
+{
+    public TimeSpan Start { get; } = start;
+    public TimeSpan End { get; } = end;
+}
+
 /// <summary>
 /// Chaptered playback timeline. <see cref="Position"/> is display-only, fed by the player; the bar never
 /// writes it. A seek is requested once per gesture, on release of a click or drag and on each Left/Right
@@ -30,9 +36,11 @@ public sealed class SeekRequestedEventArgs(TimeSpan time) : RoutedEventArgs(Scru
 [TemplatePart("PART_Popup", typeof(Popup))]
 [TemplatePart("PART_HoverTime", typeof(TextBlock))]
 [TemplatePart("PART_HoverTimeGhost", typeof(TextBlock))]
-[PseudoClasses(":scrubbing")]
+[PseudoClasses(":scrubbing", ":range-handle")]
 public class ScrubBar : TemplatedControl
 {
+    private enum RangeHandle { None, Start, End }
+
     private const double SegmentGap = 3;
     private const double MomentRadius = 4;
     private const double MinSegmentWidth = 2;
@@ -48,6 +56,9 @@ public class ScrubBar : TemplatedControl
     private const double MarkerCapHeight = 6;
     private const double RangeBracketReach = 11;
     private const double RangeBracketFoot = 4;
+    private const double RangeHandleHitRadius = 9;
+    private const double RangeHandleTabWidth = 6;
+    private static readonly TimeSpan MinDragRange = TimeSpan.FromMilliseconds(100);
 
     private static readonly TimeSpan LargeStep = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan SmallStep = TimeSpan.FromSeconds(1);
@@ -93,6 +104,18 @@ public class ScrubBar : TemplatedControl
     /// <summary>End of the selected range; the range shows only when it is after <see cref="RangeStart"/>.</summary>
     public static readonly StyledProperty<TimeSpan?> RangeEndProperty =
         AvaloniaProperty.Register<ScrubBar, TimeSpan?>(nameof(RangeEnd));
+
+    /// <summary>When true and a range is shown, its start and end brackets can be dragged directly on the timeline.</summary>
+    public static readonly StyledProperty<bool> IsRangeEditableProperty =
+        AvaloniaProperty.Register<ScrubBar, bool>(nameof(IsRangeEditable));
+
+    /// <summary>Executed with a <see cref="ScrubRange"/> when a range handle drag is released.</summary>
+    public static readonly StyledProperty<ICommand?> RangeChangedCommandProperty =
+        AvaloniaProperty.Register<ScrubBar, ICommand?>(nameof(RangeChangedCommand));
+
+    /// <summary>Dimming wash drawn outside the selected range when <see cref="IsRangeEditable"/> is true.</summary>
+    public static readonly StyledProperty<IBrush?> RangeOutsideBrushProperty =
+        AvaloniaProperty.Register<ScrubBar, IBrush?>(nameof(RangeOutsideBrush));
 
     /// <summary>A frame for <see cref="HoverTime"/>, shown in the tooltip above the chapter title; null shows none.</summary>
     public static readonly StyledProperty<IImage?> HoverPreviewProperty =
@@ -167,6 +190,10 @@ public class ScrubBar : TemplatedControl
     public static readonly RoutedEvent<SeekRequestedEventArgs> SeekRequestedEvent =
         RoutedEvent.Register<ScrubBar, SeekRequestedEventArgs>(nameof(SeekRequested), RoutingStrategies.Bubble);
 
+    /// <summary>Raised when a range handle drag is released.</summary>
+    public static readonly RoutedEvent<RangeChangedEventArgs> RangeChangedEvent =
+        RoutedEvent.Register<ScrubBar, RangeChangedEventArgs>(nameof(RangeChanged), RoutingStrategies.Bubble);
+
     private IReadOnlyList<ChapterSpan> _spans = [];
     private IReadOnlyList<ChapterSpan> _trackSpans = [];
     private Point? _hoverPoint;
@@ -175,6 +202,11 @@ public class ScrubBar : TemplatedControl
     private TimeSpan? _pendingSeek;
     private TimeSpan? _hoverTime;
     private string? _hoverChapterTitle;
+    private RangeHandle _hoveredHandle;
+    private RangeHandle _draggingHandle;
+    private TimeSpan? _dragRangeStart;
+    private TimeSpan? _dragRangeEnd;
+    private IPointer? _capturedPointer;
     private Popup? _popup;
     private TextBlock? _hoverTimeText;
     private TextBlock? _hoverTimeGhost;
@@ -184,8 +216,8 @@ public class ScrubBar : TemplatedControl
         FocusableProperty.OverrideDefaultValue<ScrubBar>(true);
         AffectsRender<ScrubBar>(
             PositionProperty, BufferedPositionProperty, PreviewMarkerPositionProperty, RangeStartProperty,
-            RangeEndProperty, RangeBrushProperty, RangeFillBrushProperty, TrackBrushProperty,
-            BufferedBrushProperty, PlayedBrushProperty, SegmentSheenBrushProperty, MarkerBrushProperty,
+            RangeEndProperty, IsRangeEditableProperty, RangeBrushProperty, RangeFillBrushProperty, RangeOutsideBrushProperty,
+            TrackBrushProperty, BufferedBrushProperty, PlayedBrushProperty, SegmentSheenBrushProperty, MarkerBrushProperty,
             ThumbBrushProperty, ThumbIndexBrushProperty, FocusRingBrushProperty, GrooveShadowProperty, PlayedGlowProperty,
             ThumbShadowProperty, HoverExpansionProperty, BackgroundProperty, BorderBrushProperty, HighlightedChapterStartProperty);
     }
@@ -236,6 +268,24 @@ public class ScrubBar : TemplatedControl
     {
         get => GetValue(RangeEndProperty);
         set => SetValue(RangeEndProperty, value);
+    }
+
+    public bool IsRangeEditable
+    {
+        get => GetValue(IsRangeEditableProperty);
+        set => SetValue(IsRangeEditableProperty, value);
+    }
+
+    public ICommand? RangeChangedCommand
+    {
+        get => GetValue(RangeChangedCommandProperty);
+        set => SetValue(RangeChangedCommandProperty, value);
+    }
+
+    public IBrush? RangeOutsideBrush
+    {
+        get => GetValue(RangeOutsideBrushProperty);
+        set => SetValue(RangeOutsideBrushProperty, value);
     }
 
     public IImage? HoverPreview
@@ -384,6 +434,12 @@ public class ScrubBar : TemplatedControl
         remove => RemoveHandler(SeekRequestedEvent, value);
     }
 
+    public event EventHandler<RangeChangedEventArgs>? RangeChanged
+    {
+        add => AddHandler(RangeChangedEvent, value);
+        remove => RemoveHandler(RangeChangedEvent, value);
+    }
+
     private double TrackLeft => GrooveInset;
 
     private double TrackWidth => Math.Max(0, Bounds.Width - 2 * GrooveInset);
@@ -409,6 +465,8 @@ public class ScrubBar : TemplatedControl
     {
         base.OnDetachedFromVisualTree(e);
         CancelScrub();
+        CancelRangeDrag();
+        SetHoveredHandle(RangeHandle.None);
         ClearHover();
     }
 
@@ -417,16 +475,38 @@ public class ScrubBar : TemplatedControl
         base.OnPropertyChanged(change);
         if (change.Property == ChapterSegmentsProperty || change.Property == DurationProperty)
         {
+            if (change.Property == DurationProperty && Duration <= TimeSpan.Zero)
+            {
+                CancelScrub();
+                CancelRangeDrag();
+                SetHoveredHandle(RangeHandle.None);
+                ClearHover();
+            }
+
             RebuildSpans();
         }
         else if (change.Property == PositionProperty)
         {
             _pendingSeek = null;
         }
+        else if (change.Property == RangeStartProperty || change.Property == RangeEndProperty)
+        {
+            if (_draggingHandle == RangeHandle.None)
+            {
+                SetHoveredHandle(_hoverPoint is { } point ? HitTestRangeHandle(point.X) : RangeHandle.None);
+            }
+        }
+        else if (change.Property == IsRangeEditableProperty && !IsRangeEditable)
+        {
+            CancelRangeDrag();
+            SetHoveredHandle(RangeHandle.None);
+        }
         else if ((change.Property == IsEffectivelyEnabledProperty && !IsEffectivelyEnabled)
             || (change.Property == IsVisibleProperty && !IsVisible))
         {
             CancelScrub();
+            CancelRangeDrag();
+            SetHoveredHandle(RangeHandle.None);
             ClearHover();
         }
     }
@@ -435,9 +515,19 @@ public class ScrubBar : TemplatedControl
     {
         base.OnPointerMoved(e);
         var point = e.GetPosition(this);
+        if (_draggingHandle != RangeHandle.None)
+        {
+            UpdateRangeDrag(point.X);
+            return;
+        }
+
         if (IsScrubbing)
         {
             ScrubPosition = TimeAt(point.X);
+        }
+        else
+        {
+            SetHoveredHandle(HitTestRangeHandle(point.X));
         }
 
         UpdateHover(point);
@@ -446,8 +536,9 @@ public class ScrubBar : TemplatedControl
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        if (!IsScrubbing)
+        if (!IsScrubbing && _draggingHandle == RangeHandle.None)
         {
+            SetHoveredHandle(RangeHandle.None);
             ClearHover();
         }
     }
@@ -457,16 +548,33 @@ public class ScrubBar : TemplatedControl
         base.OnPointerPressed(e);
         if (e.Handled
             || IsScrubbing
+            || _draggingHandle != RangeHandle.None
             || e.GetCurrentPoint(this).Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonPressed
             || Duration <= TimeSpan.Zero)
         {
             return;
         }
 
+        var point = e.GetPosition(this);
+        var handle = HitTestRangeHandle(point.X);
+        if (handle != RangeHandle.None && RangeStart is { } start && RangeEnd is { } end && end > start)
+        {
+            e.Handled = true;
+            Focus(NavigationMethod.Pointer);
+            _capturedPointer = e.Pointer;
+            e.Pointer.Capture(this);
+            _draggingHandle = handle;
+            _dragRangeStart = start < TimeSpan.Zero ? TimeSpan.Zero : start > Duration ? Duration : start;
+            _dragRangeEnd = end < TimeSpan.Zero ? TimeSpan.Zero : end > Duration ? Duration : end;
+            SetHoveredHandle(handle);
+            UpdateRangeDrag(point.X);
+            return;
+        }
+
         e.Handled = true;
         Focus(NavigationMethod.Pointer);
+        _capturedPointer = e.Pointer;
         e.Pointer.Capture(this);
-        var point = e.GetPosition(this);
         ScrubPosition = TimeAt(point.X);
         IsScrubbing = true;
         RaiseEvent(new RoutedEventArgs(ScrubStartedEvent));
@@ -476,7 +584,31 @@ public class ScrubBar : TemplatedControl
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
-        if (!IsScrubbing || e.InitialPressMouseButton != MouseButton.Left)
+        if (e.InitialPressMouseButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        if (_draggingHandle != RangeHandle.None)
+        {
+            e.Handled = true;
+            var point = e.GetPosition(this);
+            UpdateRangeDrag(point.X);
+            EndRangeDrag(commit: true);
+            if (!new Rect(Bounds.Size).Contains(point))
+            {
+                SetHoveredHandle(RangeHandle.None);
+                ClearHover();
+            }
+            else
+            {
+                SetHoveredHandle(HitTestRangeHandle(point.X));
+            }
+
+            return;
+        }
+
+        if (!IsScrubbing)
         {
             return;
         }
@@ -484,7 +616,6 @@ public class ScrubBar : TemplatedControl
         e.Handled = true;
         ScrubPosition = TimeAt(e.GetPosition(this).X);
         EndScrub(commit: true);
-        e.Pointer.Capture(null);
         if (!new Rect(Bounds.Size).Contains(e.GetPosition(this)))
         {
             ClearHover();
@@ -496,7 +627,10 @@ public class ScrubBar : TemplatedControl
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        _capturedPointer = null;
         CancelScrub();
+        CancelRangeDrag();
+        ClearHover();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -507,11 +641,12 @@ public class ScrubBar : TemplatedControl
             return;
         }
 
-        if (IsScrubbing)
+        if (IsScrubbing || _draggingHandle != RangeHandle.None)
         {
             if (e.Key == Key.Escape)
             {
                 CancelScrub();
+                CancelRangeDrag();
                 e.Handled = true;
             }
 
@@ -584,9 +719,11 @@ public class ScrubBar : TemplatedControl
             context.DrawEllipse(MomentBrush, null, new Point(x, centerY), MomentRadius, MomentRadius);
         }
 
-        if (ScrubTimeline.LayoutRange(RangeStart, RangeEnd, Duration, trackWidth) is { } range)
+        var shownRangeStart = _draggingHandle != RangeHandle.None ? _dragRangeStart : RangeStart;
+        var shownRangeEnd = _draggingHandle != RangeHandle.None ? _dragRangeEnd : RangeEnd;
+        if (ScrubTimeline.LayoutRange(shownRangeStart, shownRangeEnd, Duration, trackWidth) is { } range)
         {
-            DrawRange(context, Snap(TrackLeft + range.Left), Snap(TrackLeft + range.Right), groove);
+            DrawRange(context, Snap(TrackLeft + range.Left), Snap(TrackLeft + range.Right), groove, trackWidth);
         }
 
         if (Duration > TimeSpan.Zero)
@@ -641,8 +778,23 @@ public class ScrubBar : TemplatedControl
     }
 
     // A wash over the groove between two square brackets that reach past it, like a deck's A-B repeat marks.
-    private void DrawRange(DrawingContext context, double left, double right, Rect groove)
+    // When editable, the trimmed-away wings are dimmed and each bracket gains a tactile trim handle.
+    private void DrawRange(DrawingContext context, double left, double right, Rect groove, double trackWidth)
     {
+        if (IsRangeEditable && RangeOutsideBrush is { } outside)
+        {
+            var trackRight = TrackLeft + trackWidth;
+            if (left > TrackLeft)
+            {
+                context.FillRectangle(outside, new Rect(TrackLeft, groove.Top, left - TrackLeft, groove.Height));
+            }
+
+            if (right < trackRight)
+            {
+                context.FillRectangle(outside, new Rect(right, groove.Top, trackRight - right, groove.Height));
+            }
+        }
+
         context.FillRectangle(RangeFillBrush ?? Brushes.Transparent, new Rect(left, groove.Top, right - left, groove.Height));
         if (RangeBrush is not { } brush)
         {
@@ -651,6 +803,34 @@ public class ScrubBar : TemplatedControl
 
         var top = groove.Center.Y - RangeBracketReach;
         var bottom = groove.Center.Y + RangeBracketReach;
+        if (IsRangeEditable)
+        {
+            var height = bottom - top;
+            var leftActive = _draggingHandle == RangeHandle.Start || _hoveredHandle == RangeHandle.Start;
+            var rightActive = _draggingHandle == RangeHandle.End || _hoveredHandle == RangeHandle.End;
+            var leftWidth = leftActive ? RangeHandleTabWidth + 2 : RangeHandleTabWidth;
+            var rightWidth = rightActive ? RangeHandleTabWidth + 2 : RangeHandleTabWidth;
+
+            var leftTab = new Rect(left - leftWidth / 2, top, leftWidth, height);
+            var rightTab = new Rect(right - rightWidth / 2, top, rightWidth, height);
+            context.DrawRectangle(brush, null, new RoundedRect(leftTab, 2));
+            context.DrawRectangle(brush, null, new RoundedRect(rightTab, 2));
+
+            // Top and bottom rails connecting the two handles so the selection reads as a single frame.
+            var railPen = new Pen(brush, 1.5);
+            context.DrawLine(railPen, new Point(left, top + 0.75), new Point(right, top + 0.75));
+            context.DrawLine(railPen, new Point(left, bottom - 0.75), new Point(right, bottom - 0.75));
+
+            if (Background is { } grip)
+            {
+                var gripPen = new Pen(grip, 1.2);
+                context.DrawLine(gripPen, new Point(Snap(left), top + 5), new Point(Snap(left), bottom - 5));
+                context.DrawLine(gripPen, new Point(Snap(right), top + 5), new Point(Snap(right), bottom - 5));
+            }
+
+            return;
+        }
+
         var pen = new Pen(brush, 2, lineCap: PenLineCap.Flat, lineJoin: PenLineJoin.Miter);
         foreach (var (x, foot) in new[] { (left, RangeBracketFoot), (right, -RangeBracketFoot) })
         {
@@ -703,7 +883,7 @@ public class ScrubBar : TemplatedControl
         return dx * dx + dy * dy <= MomentRadius * MomentRadius;
     }
 
-    private void UpdateHover(Point point)
+    private void UpdateHover(Point point, bool allowMomentSnap = true, TimeSpan? explicitTime = null, string? titleOverride = null)
     {
         if (Duration <= TimeSpan.Zero || !IsEffectivelyEnabled)
         {
@@ -713,14 +893,17 @@ public class ScrubBar : TemplatedControl
 
         _hoverPoint = point;
         var x = point.X;
-        var time = TimeAt(x);
-        var moment = (ChapterSegments ?? []).Where(mark => mark.Start == mark.End && mark.Start >= TimeSpan.Zero && mark.Start < Duration)
-            .OrderBy(mark => Math.Abs(Snap(TrackLeft + ScrubTimeline.TimeToX(mark.Start, Duration, TrackWidth)) - x))
-            .FirstOrDefault(mark => IsInsideMoment(point, Snap(TrackLeft + ScrubTimeline.TimeToX(mark.Start, Duration, TrackWidth))));
+        var time = explicitTime ?? TimeAt(x);
+        var moment = allowMomentSnap
+            ? (ChapterSegments ?? []).Where(mark => mark.Start == mark.End && mark.Start >= TimeSpan.Zero && mark.Start < Duration)
+                .OrderBy(mark => Math.Abs(Snap(TrackLeft + ScrubTimeline.TimeToX(mark.Start, Duration, TrackWidth)) - x))
+                .FirstOrDefault(mark => IsInsideMoment(point, Snap(TrackLeft + ScrubTimeline.TimeToX(mark.Start, Duration, TrackWidth))))
+            : null;
         if (moment is not null) time = moment.Start;
         var index = ScrubTimeline.SpanIndexAt(_spans, time);
         HoverTime = time;
-        HoverChapterTitle = moment is not null ? (string.IsNullOrEmpty(moment.Title) ? "Moment" : moment.Title)
+        HoverChapterTitle = titleOverride is not null ? titleOverride
+            : moment is not null ? (string.IsNullOrEmpty(moment.Title) ? "Moment" : moment.Title)
             : index >= 0 && !string.IsNullOrEmpty(_spans[index].Title) ? _spans[index].Title : null;
         var text = moment is null ? ScrubTimeline.FormatTimestamp(time) : ScrubTimeline.FormatMomentTimestamp(time);
         if (_hoverTimeText is not null)
@@ -778,6 +961,7 @@ public class ScrubBar : TemplatedControl
         var target = ScrubPosition;
         IsScrubbing = false;
         ScrubPosition = null;
+        ReleaseCapture();
         if (commit && target is { } time)
         {
             RequestSeek(time);
@@ -789,6 +973,130 @@ public class ScrubBar : TemplatedControl
     private void CancelScrub()
     {
         EndScrub(commit: false);
+    }
+
+    private void ReleaseCapture()
+    {
+        if (_capturedPointer is { } pointer)
+        {
+            _capturedPointer = null;
+            pointer.Capture(null);
+        }
+    }
+
+    private RangeHandle HitTestRangeHandle(double x)
+    {
+        if (!IsRangeEditable || !IsEffectivelyEnabled || Duration <= TimeSpan.Zero)
+        {
+            return RangeHandle.None;
+        }
+
+        var start = _draggingHandle != RangeHandle.None ? _dragRangeStart : RangeStart;
+        var end = _draggingHandle != RangeHandle.None ? _dragRangeEnd : RangeEnd;
+        if (ScrubTimeline.LayoutRange(start, end, Duration, TrackWidth) is not { } range)
+        {
+            return RangeHandle.None;
+        }
+
+        var leftX = TrackLeft + range.Left;
+        var rightX = TrackLeft + range.Right;
+        var distLeft = Math.Abs(x - leftX);
+        var distRight = Math.Abs(x - rightX);
+        if (distLeft > RangeHandleHitRadius && distRight > RangeHandleHitRadius)
+        {
+            return RangeHandle.None;
+        }
+
+        if (Math.Abs(distLeft - distRight) < 1e-6)
+        {
+            return x >= rightX ? RangeHandle.End : RangeHandle.Start;
+        }
+
+        return distLeft < distRight ? RangeHandle.Start : RangeHandle.End;
+    }
+
+    private void SetHoveredHandle(RangeHandle handle)
+    {
+        if (_hoveredHandle == handle)
+        {
+            return;
+        }
+
+        _hoveredHandle = handle;
+        PseudoClasses.Set(":range-handle", handle != RangeHandle.None || _draggingHandle != RangeHandle.None);
+        InvalidateVisual();
+    }
+
+    private void UpdateRangeDrag(double x)
+    {
+        if (_draggingHandle == RangeHandle.None || _dragRangeStart is not { } start || _dragRangeEnd is not { } end || Duration <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        var minSpan = TimeSpan.FromTicks(Math.Min(MinDragRange.Ticks, Math.Max(1, Duration.Ticks / 10)));
+        var time = TimeAt(x);
+        if (_draggingHandle == RangeHandle.Start)
+        {
+            var maxStart = end - minSpan;
+            if (maxStart < TimeSpan.Zero) maxStart = TimeSpan.Zero;
+            _dragRangeStart = time < TimeSpan.Zero ? TimeSpan.Zero : time > maxStart ? maxStart : time;
+            time = _dragRangeStart.Value;
+        }
+        else
+        {
+            var minEnd = start + minSpan;
+            if (minEnd > Duration) minEnd = Duration;
+            _dragRangeEnd = time < minEnd ? minEnd : time > Duration ? Duration : time;
+            time = _dragRangeEnd.Value;
+        }
+
+        var handleX = TrackLeft + ScrubTimeline.TimeToX(time, Duration, TrackWidth);
+        var label = _draggingHandle == RangeHandle.Start ? "IN" : "OUT";
+        UpdateHover(new Point(handleX, Bounds.Height / 2), allowMomentSnap: false, explicitTime: time, titleOverride: label);
+        InvalidateVisual();
+    }
+
+    private void EndRangeDrag(bool commit)
+    {
+        if (_draggingHandle == RangeHandle.None)
+        {
+            return;
+        }
+
+        var start = _dragRangeStart;
+        var end = _dragRangeEnd;
+        _draggingHandle = RangeHandle.None;
+        _dragRangeStart = null;
+        _dragRangeEnd = null;
+        ReleaseCapture();
+        if (!commit)
+        {
+            _hoveredHandle = RangeHandle.None;
+            PseudoClasses.Set(":range-handle", false);
+            ClearHover();
+        }
+        else
+        {
+            PseudoClasses.Set(":range-handle", _hoveredHandle != RangeHandle.None);
+            InvalidateVisual();
+        }
+
+        if (commit && start is { } s && end is { } e && e > s)
+        {
+            var range = new ScrubRange(s, e);
+            if (RangeChangedCommand is { } command && command.CanExecute(range))
+            {
+                command.Execute(range);
+            }
+
+            RaiseEvent(new RangeChangedEventArgs(s, e));
+        }
+    }
+
+    private void CancelRangeDrag()
+    {
+        EndRangeDrag(commit: false);
     }
 
     private void RequestSeek(TimeSpan time)

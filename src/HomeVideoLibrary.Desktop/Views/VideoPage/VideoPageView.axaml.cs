@@ -162,6 +162,7 @@ public sealed partial class VideoPageView : UserControl
             .Map(Key.C, KeyModifiers.Shift, Page(page => page.Details.Frames.CaptureCommand), ClickSoundKind.Plastic)
             .Map(Key.F, KeyModifiers.None, Page(page => page.Fullscreen.ToggleCommand), ClickSoundKind.Plastic)
             .Map(Key.Escape, KeyModifiers.None, Page(page => page.Fullscreen.ExitCommand))
+            .Map(Key.Escape, KeyModifiers.None, Page(page => page.ReturnToOriginalCommand), ClickSoundKind.Plastic)
             .Map(Key.Escape, KeyModifiers.None, Page(page => page.BackCommand), ClickSoundKind.Plastic)
             .Map(Key.Delete, KeyModifiers.None, () => FocusedChapter()?.DeleteCommand)
             .Map(Key.Back, KeyModifiers.None, () => FocusedChapter()?.DeleteCommand)
