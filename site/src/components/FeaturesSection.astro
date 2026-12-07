@@ -1,0 +1,181 @@
+---
+import { Image } from 'astro:assets';
+import cropSpines from '../assets/images/crop-spines.jpg';
+import cropDrawer from '../assets/images/crop-drawer.jpg';
+import cropChaptersInspector from '../assets/images/crop-chapters-inspector.jpg';
+import cropTransportDeck from '../assets/images/crop-transport-deck.jpg';
+import chaptersFull from '../assets/images/chapters-full.jpg';
+
+const shelfBullets = [
+  'Chronological stack with month dividers and running times',
+  'Hover across a label to preview frames from the recording',
+  'Full keyboard navigation from shelf to playback',
+];
+
+const chapterBullets = [
+  'Chaptered scrub bar lets you jump right to any scene',
+  'Capture up to 20 favorite frames and store them inside the MKV',
+  'Explicit Save and Revert controls so nothing changes by accident',
+];
+---
+
+<section id="features" class="border-b border-chassis-edge bg-chassis-deep py-16 sm:py-24">
+  <div class="mx-auto max-w-6xl px-4 sm:px-6">
+    <div class="max-w-2xl">
+      <p class="vcr-legend-label">Simple Tools, Familiar Feel</p>
+      <h2 class="mt-2 font-legend text-3xl tracking-wide text-legend sm:text-4xl">
+        Organize the shelf. Jump straight to the moment.
+      </h2>
+      <p class="mt-4 text-base leading-relaxed text-legend-dim">
+        Home movies are usually long, unedited tapes with ten different memories on one recording. Longplay gives you the shelf to browse them, the deck to mark the good parts, and lightweight tools to trim or join clips when you need them.
+      </p>
+    </div>
+
+    <div class="mt-14 space-y-12">
+      <!-- Feature 1: VHS Shelf & Handwritten Spines -->
+      <article class="vcr-faceplate grid grid-cols-1 items-center gap-8 p-5 sm:p-8 lg:grid-cols-12">
+        <div class="lg:col-span-5">
+          <p class="vcr-legend-label text-vcr-amber">01 · The Tape Shelf</p>
+          <h3 class="mt-2 font-legend text-2xl tracking-wide text-legend sm:text-3xl">
+            Handwritten labels you can scan at a glance
+          </h3>
+          <p class="mt-3 text-sm leading-relaxed text-legend-dim sm:text-base">
+            Videos stack chronologically by month and year like real VHS spines on a shelf. A floating paper pill keeps your place as you scroll. Move your pointer across any spine to scrub a frame preview before you even press play.
+          </p>
+          <ul class="mt-4 space-y-2 text-sm text-legend-dim">
+            {
+              shelfBullets.map((item) => (
+                <li class="flex items-start gap-2.5">
+                  <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-vcr-amber" aria-hidden="true"></span>
+                  <span>{item}</span>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+        <div class="lg:col-span-7">
+          <div class="overflow-hidden rounded border border-chassis-edge bg-glass shadow-lg">
+            <Image
+              src={cropSpines}
+              alt="Zoomed-in view of three stacked VHS tape spines with handwritten labels under a December 1999 month pill"
+              widths={[640, 1000]}
+              sizes="(max-width: 1024px) 100vw, 620px"
+              class="block h-auto w-full"
+            />
+          </div>
+        </div>
+      </article>
+
+      <!-- Feature 2: Chapters, Moments & Transport Deck -->
+      <article class="vcr-faceplate grid grid-cols-1 items-center gap-8 p-5 sm:p-8 lg:grid-cols-12">
+        <div class="order-2 space-y-4 lg:order-1 lg:col-span-7">
+          <div class="grid grid-cols-1 items-start gap-4 sm:grid-cols-12">
+            <div class="overflow-hidden rounded border border-chassis-edge bg-glass shadow-lg sm:col-span-8">
+              <Image
+                src={chaptersFull}
+                alt="Longplay video player showing a 1998 family recording beside its chapter list and VCR transport controls"
+                widths={[640, 1000]}
+                sizes="(max-width: 640px) 100vw, 480px"
+                class="block h-auto w-full"
+              />
+            </div>
+            <div class="mx-auto w-full max-w-[260px] overflow-hidden rounded border border-chassis-edge bg-glass shadow-lg sm:col-span-4 sm:max-w-none">
+              <Image
+                src={cropChaptersInspector}
+                alt="Zoomed-in chapter inspector listing timestamps, chapter titles, unsaved indicator, and Info, Chapters, Tags, Frames, and Edit tabs"
+                widths={[320, 480]}
+                sizes="(max-width: 640px) 260px, 240px"
+                class="block h-auto w-full"
+              />
+            </div>
+          </div>
+          <div class="overflow-hidden rounded border border-chassis-edge bg-glass shadow-lg">
+            <Image
+              src={cropTransportDeck}
+              alt="Zoomed-in VCR transport deck with chaptered scrub bar, amber digital time counter, and Mark button"
+              widths={[640, 886]}
+              sizes="(max-width: 1024px) 100vw, 620px"
+              class="block h-auto w-full"
+            />
+          </div>
+        </div>
+
+        <div class="order-1 lg:order-2 lg:col-span-5">
+          <p class="vcr-legend-label text-vcr-amber">02 · Chapters &amp; Moments</p>
+          <h3 class="mt-2 font-legend text-2xl tracking-wide text-legend sm:text-3xl">
+            Mark the good parts while you watch
+          </h3>
+          <p class="mt-3 text-sm leading-relaxed text-legend-dim sm:text-base">
+            No need to chop a two-hour Christmas tape into twenty tiny files. Watch normally, press <kbd class="rounded border border-chassis-highlight bg-chassis-deep px-1.5 py-0.5 font-legend text-xs text-legend">C</kbd> for a chapter range or <kbd class="rounded border border-chassis-highlight bg-chassis-deep px-1.5 py-0.5 font-legend text-xs text-legend">M</kbd> for a single moment, give it a name and tags, and click Save.
+          </p>
+          <ul class="mt-4 space-y-2 text-sm text-legend-dim">
+            {
+              chapterBullets.map((item) => (
+                <li class="flex items-start gap-2.5">
+                  <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-vcr-yellow" aria-hidden="true"></span>
+                  <span>{item}</span>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </article>
+
+      <!-- Feature 3 & 4: Two-column grid for Search/Albums + Import/Edit -->
+      <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <!-- Feature 3: Search & Albums -->
+        <article class="vcr-faceplate flex flex-col justify-between gap-6 p-5 sm:flex-row sm:items-center sm:p-7 lg:col-span-7">
+          <div class="sm:w-3/5">
+            <p class="vcr-legend-label text-vcr-focus">03 · Search &amp; Albums</p>
+            <h3 class="mt-2 font-legend text-2xl tracking-wide text-legend">
+              Find that one clip in seconds
+            </h3>
+            <p class="mt-3 text-sm leading-relaxed text-legend-dim">
+              Search across video descriptions, chapter titles, and tags from the left drawer. Matching chapters open straight to the timestamp where the memory happens.
+            </p>
+            <p class="mt-3 text-sm leading-relaxed text-legend-dim">
+              Drag tapes into albums like Holidays or Family Favorites without duplicating gigabytes of video on disk.
+            </p>
+          </div>
+          <div class="mx-auto w-full max-w-60 shrink-0 overflow-hidden rounded border border-chassis-edge bg-glass shadow-lg sm:w-2/5">
+            <Image
+              src={cropDrawer}
+              alt="Zoomed-in left sidebar showing Search memories input, All videos count, and Albums list"
+              widths={[320, 478]}
+              sizes="(max-width: 640px) 240px, 240px"
+              class="block h-auto w-full"
+            />
+          </div>
+        </article>
+
+        <!-- Feature 4: Safe Import & Lightweight Editing -->
+        <article class="vcr-faceplate flex flex-col justify-between p-5 sm:p-7 lg:col-span-5">
+          <div>
+            <p class="vcr-legend-label text-vcr-green-led">04 · Import &amp; Light Editing</p>
+            <h3 class="mt-2 font-legend text-2xl tracking-wide text-legend">
+              Trim, split, or merge without touching originals
+            </h3>
+            <p class="mt-3 text-sm leading-relaxed text-legend-dim">
+              Imports copy your source files into your library folder as validated MKVs while leaving your originals untouched. When a tape has ten minutes of static at the end, or two halves that belong together, you can trim, split, or merge them into a new MKV.
+            </p>
+          </div>
+
+          <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div class="rounded border border-chassis-edge bg-chassis-deep p-3">
+              <p class="font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber">Stream Copy First</p>
+              <p class="mt-1 text-xs leading-relaxed text-legend-dim">
+                Cuts and joins copy streams without re-encoding whenever possible, and chapters follow the new timeline.
+              </p>
+            </div>
+            <div class="rounded border border-chassis-edge bg-chassis-deep p-3">
+              <p class="font-legend text-xs tracking-[0.08em] uppercase text-vcr-green-led">Background Jobs</p>
+              <p class="mt-1 text-xs leading-relaxed text-legend-dim">
+                Imports and edits queue in the Activity drawer so you can keep browsing while big tapes process.
+              </p>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>

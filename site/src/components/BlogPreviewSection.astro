@@ -1,0 +1,61 @@
+---
+import { formatBlogDate, getSortedBlogPosts } from '../lib/blog';
+import { withBase } from '../lib/urls';
+
+const posts = (await getSortedBlogPosts()).slice(0, 2);
+---
+
+<section id="blog" class="bg-chassis-deep py-16 sm:py-20">
+  <div class="mx-auto max-w-6xl px-4 sm:px-6">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div class="max-w-2xl">
+        <p class="vcr-legend-label text-vcr-amber">From the Blog</p>
+        <h2 class="mt-2 font-legend text-3xl tracking-wide text-legend sm:text-4xl">
+          Stories and DIY capture guides
+        </h2>
+      </div>
+      <a href={withBase('/blog/')} class="vcr-key text-xs">
+        All Blog Posts <span aria-hidden="true">→</span>
+      </a>
+    </div>
+
+    <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+      {
+        posts.map((post) => (
+          <article class="vcr-faceplate flex flex-col justify-between p-6">
+            <div>
+              <p class="flex flex-wrap items-center gap-2 text-xs text-legend-dim">
+                <time datetime={post.data.pubDate.toISOString()}>{formatBlogDate(post.data.pubDate)}</time>
+                <span aria-hidden="true">·</span>
+                <span>{post.data.readingTime}</span>
+                <span aria-hidden="true">·</span>
+                <span>By {post.data.author}</span>
+              </p>
+              <h3 class="mt-2 font-legend text-2xl tracking-wide text-legend">
+                <a
+                  href={withBase(`/blog/${post.id}/`)}
+                  class="transition-colors hover:text-vcr-amber"
+                >
+                  {post.data.title}
+                </a>
+              </h3>
+              <p class="mt-2.5 text-sm leading-relaxed text-legend-dim">
+                {post.data.description}
+              </p>
+            </div>
+
+            <div class="mt-5 border-t border-chassis-edge pt-4">
+              <a
+                href={withBase(`/blog/${post.id}/`)}
+                aria-label={`Read ${post.data.title}`}
+                class="font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber hover:underline"
+              >
+                Read post <span aria-hidden="true">→</span>
+              </a>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>

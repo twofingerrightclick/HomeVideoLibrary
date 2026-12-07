@@ -1,0 +1,454 @@
+---
+import {
+  formatBytes,
+  formatReleaseDate,
+  pickLatestRelease,
+  releasesFingerprint,
+} from '../lib/releases';
+import { fetchReleasesAtBuild } from '../lib/releases.server';
+import { GITHUB_RELEASES_API, GITHUB_RELEASES_URL, GITHUB_REPO_URL, withBase } from '../lib/urls';
+
+const releases = await fetchReleasesAtBuild(import.meta.env.GITHUB_TOKEN);
+const latest = pickLatestRelease(releases);
+const latestDownloadUrl = latest?.primaryDownload.url ?? GITHUB_RELEASES_URL;
+const latestDownloadLabel = latest?.primaryDownload.label ?? 'Download Latest Release';
+const latestMeta = [
+  latest?.publishedAt ? formatReleaseDate(latest.publishedAt) : null,
+  latest?.primaryDownload.sizeBytes ? formatBytes(latest.primaryDownload.sizeBytes) : null,
+]
+  .filter(Boolean)
+  .join(' · ');
+const initialFingerprint = releasesFingerprint(releases);
+---
+
+<section
+  id="download"
+  class="border-b border-chassis-edge bg-chassis py-16 sm:py-24"
+  data-releases-api={`${GITHUB_RELEASES_API}?per_page=10`}
+  data-releases-fingerprint={initialFingerprint}
+>
+  <div class="mx-auto max-w-6xl px-4 sm:px-6">
+    <div class="max-w-2xl">
+      <p class="vcr-legend-label">Get Longplay</p>
+      <h2 class="mt-2 font-legend text-3xl tracking-wide text-legend sm:text-4xl">
+        Download the app. Keep your library on your own drive.
+      </h2>
+      <p class="mt-4 text-base leading-relaxed text-legend-dim">
+        Longplay installs as <strong class="font-medium text-legend">Home Video Library</strong> so it is easy to spot in your launcher. The Apple Silicon macOS bundle includes .NET, FFmpeg, MKVToolNix, and LibVLC, so there is nothing extra to install.
+      </p>
+    </div>
+
+    <!-- Primary Download Deck -->
+    <div class="vcr-faceplate mt-10 p-6 sm:p-8">
+      <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+        <div class="space-y-4 lg:col-span-7">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="vcr-glass inline-flex items-center gap-2 px-3 py-1">
+              <span class="h-2 w-2 rounded-full bg-vcr-green-led shadow-[0_0_6px_var(--color-vcr-green-led)]" aria-hidden="true"></span>
+              <span class="font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber" data-latest-version>
+                {latest ? latest.tagName : 'Latest Release'}
+              </span>
+            </span>
+            <span
+              class:list={[
+                'rounded border border-vcr-yellow/40 bg-vcr-yellow-soft px-2 py-0.5 font-legend text-[11px] tracking-[0.06em] uppercase text-vcr-yellow',
+                latest?.prerelease ? '' : 'hidden',
+              ]}
+              data-latest-prerelease
+            >
+              Pre-release
+            </span>
+            <span class="text-xs text-legend-dim" data-latest-meta>
+              {latestMeta || 'Checks GitHub Releases automatically'}
+            </span>
+          </div>
+
+          <h3 class="font-legend text-2xl tracking-wide text-legend">
+            macOS (Apple Silicon, macOS 15 or later)
+          </h3>
+
+          <p class="text-sm leading-relaxed text-legend-dim">
+            Self-contained desktop package with automatic update support via GitHub Releases. Point it at a folder on your Mac or an external drive, import your tapes, and start marking chapters.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <a
+              href={latestDownloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="vcr-key vcr-key-primary px-6 py-3 text-sm"
+              data-latest-download-link
+            >
+              {latestDownloadLabel}
+            </a>
+            <a
+              href={GITHUB_RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="vcr-key px-4 py-3 text-xs"
+            >
+              All GitHub Releases
+            </a>
+            <a href={withBase('/terms/')} class="vcr-key px-4 py-3 text-xs">
+              Terms &amp; Licenses
+            </a>
+          </div>
+
+          <p class="text-xs text-legend-dim [overflow-wrap:anywhere]" data-latest-filename>
+            {latest?.primaryDownload.fileName ? `Package: ${latest.primaryDownload.fileName}` : 'Direct download links load from GitHub Releases.'}
+          </p>
+        </div>
+
+        <div class="space-y-3 rounded border border-chassis-edge bg-chassis-deep p-5 lg:col-span-5">
+          <p class="vcr-legend-label text-vcr-focus">Other Platforms</p>
+          <h3 class="font-legend text-lg tracking-wide text-legend">
+            Windows &amp; Linux (Build from Source)
+          </h3>
+          <p class="text-xs leading-relaxed text-legend-dim">
+            Longplay is built with C#, Avalonia, and .NET 10. Native playback has been tested on Apple Silicon macOS, while Windows and Linux support is still being verified. You can build from source with the .NET 10 SDK, FFmpeg, MKVToolNix, and LibVLC 3.
+          </p>
+          <div class="pt-1">
+            <a
+              href={`${GITHUB_REPO_URL}/blob/main/DEVELOPMENT.md#build-and-run`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber hover:underline"
+            >
+              Read the build guide on GitHub →
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Expandable Release History -->
+    <div class="mt-10">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <p class="vcr-legend-label">Release History</p>
+          <h3 class="mt-1 font-legend text-2xl tracking-wide text-legend">
+            Updates &amp; Release Notes
+          </h3>
+        </div>
+        <p class="text-xs text-legend-dim" aria-live="polite" data-releases-status>
+          {releases.length > 0 ? `Showing ${releases.length} published release${releases.length === 1 ? '' : 's'}` : 'View all releases on GitHub'}
+        </p>
+      </div>
+
+      <div class="mt-4 space-y-3" data-releases-list>
+        {
+          releases.length > 0 ? (
+            releases.map((release, index) => (
+              <details
+                class="vcr-faceplate group overflow-hidden"
+                open={index === 0}
+              >
+                <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+                  <div class="flex flex-wrap items-center gap-3">
+                    <span class="vcr-glass px-2.5 py-0.5 font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber">
+                      {release.tagName}
+                    </span>
+                    <span class="font-legend text-base tracking-wide text-legend">
+                      {release.title}
+                    </span>
+                    {release.prerelease && (
+                      <span class="rounded border border-vcr-yellow/40 bg-vcr-yellow-soft px-2 py-0.5 font-legend text-[11px] tracking-[0.06em] uppercase text-vcr-yellow">
+                        Pre-release
+                      </span>
+                    )}
+                  </div>
+                  <div class="flex items-center gap-3 text-xs text-legend-dim">
+                    {release.publishedAt && <span>{formatReleaseDate(release.publishedAt)}</span>}
+                    <span class="inline-flex items-center gap-1.5 font-legend tracking-[0.08em] uppercase text-legend group-open:text-vcr-amber">
+                      <span>Notes</span>
+                      <svg
+                        class="h-3.5 w-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      >
+                        <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </div>
+                </summary>
+
+                <div class="border-t border-chassis-edge bg-chassis-deep/70 px-5 py-4">
+                  <div class="space-y-3 text-sm leading-relaxed text-legend-dim [overflow-wrap:anywhere]">
+                    {release.notes.map((block) =>
+                      block.kind === 'heading' ? (
+                        <h4 class="font-legend text-xs tracking-[0.08em] uppercase text-legend">
+                          {block.text}
+                        </h4>
+                      ) : block.kind === 'list' ? (
+                        <ul class="list-disc space-y-1.5 pl-4">
+                          {block.items.map((item) => (
+                            <li>{item}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>{block.text}</p>
+                      )
+                    )}
+                  </div>
+
+                  <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-chassis-edge pt-4">
+                    <a
+                      href={release.primaryDownload.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="vcr-key text-xs"
+                    >
+                      {release.primaryDownload.label}
+                    </a>
+                    <a
+                      href={release.htmlUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend"
+                    >
+                      Full release on GitHub
+                    </a>
+                  </div>
+                </div>
+              </details>
+            ))
+          ) : (
+            <div class="vcr-faceplate p-5 text-sm text-legend-dim" data-releases-fallback>
+              <p>
+                Published releases and changelogs are hosted on{' '}
+                <a
+                  href={GITHUB_RELEASES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-vcr-amber underline hover:text-white"
+                >
+                  GitHub Releases
+                </a>
+                .
+              </p>
+            </div>
+          )
+        }
+      </div>
+
+      <!-- Reusable card template for live client updates (single source of truth for styling, zero innerHTML) -->
+      <template data-release-card-template>
+        <details class="vcr-faceplate group overflow-hidden">
+          <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="vcr-glass px-2.5 py-0.5 font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber" data-slot="tag"></span>
+              <span class="font-legend text-base tracking-wide text-legend" data-slot="title"></span>
+              <span
+                class="hidden rounded border border-vcr-yellow/40 bg-vcr-yellow-soft px-2 py-0.5 font-legend text-[11px] tracking-[0.06em] uppercase text-vcr-yellow"
+                data-slot="prerelease"
+              >
+                Pre-release
+              </span>
+            </div>
+            <div class="flex items-center gap-3 text-xs text-legend-dim">
+              <span data-slot="date"></span>
+              <span class="inline-flex items-center gap-1.5 font-legend tracking-[0.08em] uppercase text-legend group-open:text-vcr-amber">
+                <span>Notes</span>
+                <svg
+                  class="h-3.5 w-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+            </div>
+          </summary>
+
+          <div class="border-t border-chassis-edge bg-chassis-deep/70 px-5 py-4">
+            <div class="space-y-3 text-sm leading-relaxed text-legend-dim [overflow-wrap:anywhere]" data-slot="notes"></div>
+            <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-chassis-edge pt-4">
+              <a
+                href={GITHUB_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="vcr-key text-xs"
+                data-slot="download"
+              ></a>
+              <a
+                href={GITHUB_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend"
+                data-slot="github"
+              >
+                Full release on GitHub
+              </a>
+            </div>
+          </div>
+        </details>
+      </template>
+    </div>
+  </div>
+</section>
+
+<script>
+  import {
+    formatBytes,
+    formatReleaseDate,
+    normalizeReleases,
+    pickLatestRelease,
+    releasesFingerprint,
+    type ReleaseViewModel,
+  } from '../lib/releases';
+
+  const section = document.querySelector<HTMLElement>('#download[data-releases-api]');
+  if (section) {
+    const apiUrl = section.dataset.releasesApi;
+    const initialFingerprint = section.dataset.releasesFingerprint ?? '';
+    const versionEl = section.querySelector<HTMLElement>('[data-latest-version]');
+    const prereleaseEl = section.querySelector<HTMLElement>('[data-latest-prerelease]');
+    const metaEl = section.querySelector<HTMLElement>('[data-latest-meta]');
+    const downloadLinkEl = section.querySelector<HTMLAnchorElement>('[data-latest-download-link]');
+    const filenameEl = section.querySelector<HTMLElement>('[data-latest-filename]');
+    const statusEl = section.querySelector<HTMLElement>('[data-releases-status]');
+    const listEl = section.querySelector<HTMLElement>('[data-releases-list]');
+    const template = section.querySelector<HTMLTemplateElement>('[data-release-card-template]');
+
+    const renderReleaseCard = (release: ReleaseViewModel, isFirst: boolean): HTMLElement | null => {
+      if (!template) return null;
+      const clone = template.content.cloneNode(true) as DocumentFragment;
+      const details = clone.querySelector<HTMLDetailsElement>('details');
+      if (!details) return null;
+      if (isFirst) details.open = true;
+
+      const tagEl = details.querySelector<HTMLElement>('[data-slot="tag"]');
+      if (tagEl) tagEl.textContent = release.tagName;
+
+      const titleEl = details.querySelector<HTMLElement>('[data-slot="title"]');
+      if (titleEl) titleEl.textContent = release.title;
+
+      const preEl = details.querySelector<HTMLElement>('[data-slot="prerelease"]');
+      if (preEl && release.prerelease) preEl.classList.remove('hidden');
+
+      const dateEl = details.querySelector<HTMLElement>('[data-slot="date"]');
+      if (dateEl) {
+        const formatted = formatReleaseDate(release.publishedAt);
+        if (formatted) {
+          dateEl.textContent = formatted;
+        } else {
+          dateEl.remove();
+        }
+      }
+
+      const notesEl = details.querySelector<HTMLElement>('[data-slot="notes"]');
+      if (notesEl) {
+        for (const block of release.notes) {
+          if (block.kind === 'heading') {
+            const h4 = document.createElement('h4');
+            h4.className = 'font-legend text-xs tracking-[0.08em] uppercase text-legend';
+            h4.textContent = block.text;
+            notesEl.appendChild(h4);
+          } else if (block.kind === 'list') {
+            const ul = document.createElement('ul');
+            ul.className = 'list-disc space-y-1.5 pl-4';
+            for (const item of block.items) {
+              const li = document.createElement('li');
+              li.textContent = item;
+              ul.appendChild(li);
+            }
+            notesEl.appendChild(ul);
+          } else {
+            const p = document.createElement('p');
+            p.textContent = block.text;
+            notesEl.appendChild(p);
+          }
+        }
+      }
+
+      const dlEl = details.querySelector<HTMLAnchorElement>('[data-slot="download"]');
+      if (dlEl) {
+        dlEl.href = release.primaryDownload.url;
+        dlEl.textContent = release.primaryDownload.label;
+      }
+
+      const ghEl = details.querySelector<HTMLAnchorElement>('[data-slot="github"]');
+      if (ghEl) {
+        ghEl.href = release.htmlUrl;
+      }
+
+      return details;
+    };
+
+    if (apiUrl) {
+      const hasFallback = Boolean(listEl?.querySelector('[data-releases-fallback]'));
+      if (statusEl && hasFallback) {
+        statusEl.textContent = 'Checking GitHub Releases...';
+      }
+
+      fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' } })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data) {
+            if (statusEl && hasFallback) {
+              statusEl.textContent = 'View all releases on GitHub';
+            }
+            return;
+          }
+
+          const liveReleases = normalizeReleases(data);
+          if (liveReleases.length === 0) {
+            if (statusEl) {
+              statusEl.textContent = 'No public releases published yet';
+            }
+            return;
+          }
+
+          const latest = pickLatestRelease(liveReleases);
+          if (latest) {
+            if (versionEl) versionEl.textContent = latest.tagName;
+            if (prereleaseEl) {
+              prereleaseEl.classList.toggle('hidden', !latest.prerelease);
+            }
+            if (downloadLinkEl) {
+              downloadLinkEl.href = latest.primaryDownload.url;
+              downloadLinkEl.textContent = latest.primaryDownload.label;
+            }
+            if (metaEl) {
+              const parts = [
+                formatReleaseDate(latest.publishedAt),
+                formatBytes(latest.primaryDownload.sizeBytes),
+              ].filter(Boolean);
+              metaEl.textContent = parts.join(' · ') || 'Published on GitHub Releases';
+            }
+            if (filenameEl) {
+              filenameEl.textContent = latest.primaryDownload.fileName
+                ? `Package: ${latest.primaryDownload.fileName}`
+                : 'Available on GitHub Releases.';
+            }
+          }
+
+          if (statusEl) {
+            statusEl.textContent = `Showing ${liveReleases.length} published release${liveReleases.length === 1 ? '' : 's'}`;
+          }
+
+          const nextFingerprint = releasesFingerprint(liveReleases);
+          const userFocusedInside = Boolean(listEl && listEl.contains(document.activeElement));
+          if (listEl && nextFingerprint !== initialFingerprint && !userFocusedInside) {
+            const frag = document.createDocumentFragment();
+            liveReleases.forEach((rel, idx) => {
+              const card = renderReleaseCard(rel, idx === 0);
+              if (card) frag.appendChild(card);
+            });
+            listEl.replaceChildren(frag);
+          }
+        })
+        .catch(() => {
+          if (statusEl && hasFallback) {
+            statusEl.textContent = 'View all releases on GitHub';
+          }
+        });
+    }
+  }
+</script>

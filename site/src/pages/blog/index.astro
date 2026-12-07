@@ -1,0 +1,79 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { formatBlogDate, getSortedBlogPosts } from '../../lib/blog';
+import { withBase } from '../../lib/urls';
+
+const posts = await getSortedBlogPosts();
+---
+
+<BaseLayout
+  title="Blog: Longplay"
+  description="Notes from digitizing 80+ family VHS tapes, building Longplay, and capturing analog video at home into open MKV files."
+>
+  <section class="border-b border-chassis-edge bg-chassis-deep py-14 sm:py-20">
+    <div class="mx-auto max-w-4xl px-4 sm:px-6">
+      <div class="mb-6">
+        <a href={withBase('/')} class="vcr-key text-xs">
+          <span aria-hidden="true">←</span> Back to Longplay
+        </a>
+      </div>
+
+      <p class="vcr-legend-label text-vcr-amber">Field Notes &amp; Guides</p>
+      <h1 class="mt-2 font-legend text-4xl tracking-wide text-legend sm:text-5xl">
+        Longplay Blog
+      </h1>
+      <p class="mt-4 max-w-2xl text-base leading-relaxed text-legend-dim">
+        Stories and practical guides from digitizing our family's VHS shelf, building a zero-lock-in library, and keeping home movies playable for the next generation.
+      </p>
+
+      <div class="mt-10 space-y-6">
+        {
+          posts.map((post) => (
+            <article class="vcr-faceplate p-6 sm:p-7">
+              <div class="flex flex-wrap items-center gap-3 text-xs text-legend-dim">
+                <time datetime={post.data.pubDate.toISOString()}>
+                  {formatBlogDate(post.data.pubDate)}
+                </time>
+                <span aria-hidden="true">·</span>
+                <span>{post.data.readingTime}</span>
+                <span aria-hidden="true">·</span>
+                <span>By {post.data.author}</span>
+              </div>
+
+              <h2 class="mt-2 font-legend text-2xl tracking-wide text-legend sm:text-3xl">
+                <a
+                  href={withBase(`/blog/${post.id}/`)}
+                  class="transition-colors hover:text-vcr-amber"
+                >
+                  {post.data.title}
+                </a>
+              </h2>
+
+              <p class="mt-3 text-sm leading-relaxed text-legend-dim sm:text-base">
+                {post.data.description}
+              </p>
+
+              <div class="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-chassis-edge pt-4">
+                <ul class="flex flex-wrap gap-2" aria-label="Post tags">
+                  {post.data.tags.map((tag) => (
+                    <li class="rounded border border-chassis-edge bg-chassis-deep px-2.5 py-0.5 font-legend text-[11px] tracking-[0.06em] uppercase text-legend-dim">
+                      {tag}
+                    </li>
+                  ))}
+                </ul>
+
+                <a
+                  href={withBase(`/blog/${post.id}/`)}
+                  aria-label={`Read ${post.data.title}`}
+                  class="vcr-key text-xs"
+                >
+                  Read Post <span aria-hidden="true">→</span>
+                </a>
+              </div>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+</BaseLayout>

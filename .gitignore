@@ -62,3 +62,8 @@ Desktop.ini
 *.tmp
 *.temp
 *~
+
+# Astro website build and dependencies
+site/node_modules/
+site/dist/
+site/.astro/

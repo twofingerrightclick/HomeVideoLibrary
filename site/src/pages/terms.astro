@@ -1,0 +1,179 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { GITHUB_REPO_URL, withBase } from '../lib/urls';
+
+interface BuiltWithItem {
+  name: string;
+  role: string;
+  license: string;
+  url: string;
+}
+
+const builtWithTools: BuiltWithItem[] = [
+  {
+    name: 'VLC & LibVLC (VideoLAN)',
+    role: 'Native video and audio playback engine, accessed through LibVLCSharp.',
+    license: 'LGPL-2.1-or-later (full VLC plugins tree includes additional GPL and third-party components)',
+    url: 'https://www.videolan.org/legal.html',
+  },
+  {
+    name: 'FFmpeg & ffprobe',
+    role: 'Media inspection, stream-copy MKV conversion, trimming, splitting, merging, and frame capture.',
+    license: 'GPL-3.0-or-later in the macOS bundle',
+    url: 'https://ffmpeg.org/legal.html',
+  },
+  {
+    name: 'MKVToolNix',
+    role: 'Reading and writing standard Matroska chapters, tags, and embedded thumbnail attachments (includes QtCore as a dynamic dependency).',
+    license: 'GPL-2.0-or-later (QtCore under LGPL-3.0)',
+    url: 'https://mkvtoolnix.download/',
+  },
+  {
+    name: 'SQLite',
+    role: 'Single-file database used for folder paths, album membership, and a rebuildable search index.',
+    license: 'Public Domain',
+    url: 'https://www.sqlite.org/copyright.html',
+  },
+  {
+    name: 'Avalonia UI & .NET 10',
+    role: 'Cross-platform desktop UI framework and runtime powering the macOS, Windows, and Linux codebase.',
+    license: 'MIT',
+    url: 'https://avaloniaui.net/',
+  },
+  {
+    name: 'Velopack',
+    role: 'Packaging and optional desktop update delivery via GitHub Releases.',
+    license: 'MIT',
+    url: 'https://velopack.io/',
+  },
+  {
+    name: 'Roboto Condensed, Caveat & DSEG7 Classic',
+    role: 'Open-source typefaces used for VCR hardware legends, handwritten tape labels, and digital time counters.',
+    license: 'SIL Open Font License 1.1',
+    url: `${GITHUB_REPO_URL}/tree/main/src/HomeVideoLibrary.UI/Assets/Fonts`,
+  },
+];
+---
+
+<BaseLayout
+  title="Terms & Open Source: Longplay"
+  description="Plain-language terms of use, warranty disclaimer, and open-source attributions for Longplay (Home Video Library)."
+>
+  <section class="border-b border-chassis-edge bg-chassis-deep py-14 sm:py-20">
+    <div class="mx-auto max-w-4xl px-4 sm:px-6">
+      <div class="mb-6">
+        <a href={withBase('/')} class="vcr-key text-xs">
+          ← Back to Longplay
+        </a>
+      </div>
+
+      <p class="vcr-legend-label text-vcr-amber">Legal &amp; Attributions</p>
+      <h1 class="mt-2 font-legend text-4xl tracking-wide text-legend sm:text-5xl">
+        Terms, Open Source &amp; Built With
+      </h1>
+      <p class="mt-4 max-w-2xl text-base leading-relaxed text-legend-dim">
+        Longplay is free, open-source software built for organizing personal home videos. Below are the plain-language terms for using and sharing it, along with the proven open-source tools that make it work.
+      </p>
+
+      <div class="mt-10 space-y-6">
+        <article class="vcr-faceplate p-6 sm:p-7">
+          <p class="vcr-legend-label">01 · Free to Use and Share</p>
+          <h2 class="mt-2 font-legend text-2xl tracking-wide text-legend">
+            Open-source software, no strings attached
+          </h2>
+          <p class="mt-3 text-sm leading-relaxed text-legend-dim">
+            You are free to download, use, inspect, and redistribute Longplay in accordance with the project's source repository and the licenses of its bundled open-source components. There are no accounts, no subscriptions, and no usage telemetry.
+          </p>
+          <p class="mt-3 text-sm leading-relaxed text-legend-dim">
+            Longplay runs locally on your computer. Your MKV videos, SQLite catalog, and personal notes never leave your machine unless you copy or back them up yourself.
+          </p>
+        </article>
+
+        <article class="vcr-faceplate p-6 sm:p-7">
+          <p class="vcr-legend-label text-vcr-amber">02 · Provided "As Is"</p>
+          <h2 class="mt-2 font-legend text-2xl tracking-wide text-legend">
+            No warranty and limitation of liability
+          </h2>
+          <p class="mt-3 text-sm leading-relaxed text-legend-dim">
+            Longplay is provided <strong class="font-medium text-legend">"as is"</strong>, without warranty of any kind, express or implied, including but not limited to the warranties of merchantability, fitness for a particular purpose, and non-infringement.
+          </p>
+          <p class="mt-3 text-sm leading-relaxed text-legend-dim">
+            In no event shall the authors or copyright holders be liable for any claim, damages, data loss, or other liability, whether in an action of contract, tort, or otherwise, arising from, out of, or in connection with the software or the use or other dealings in the software.
+          </p>
+          <p class="mt-3 rounded border border-chassis-edge bg-chassis-deep p-3.5 text-xs leading-relaxed text-legend">
+            <strong class="font-legend tracking-[0.06em] uppercase text-vcr-amber">Back up your originals:</strong>{' '}
+            Longplay is designed to leave source files untouched during import and editing, and moves deleted files to your system Trash first. Even so, family recordings are irreplaceable. Always keep at least one independent backup of your library folder on a separate drive or archive.
+          </p>
+        </article>
+
+        <article id="built-with" class="vcr-faceplate p-6 sm:p-7">
+          <p class="vcr-legend-label text-vcr-green-led">03 · Built With Tried-and-True Tools</p>
+          <h2 class="mt-2 font-legend text-2xl tracking-wide text-legend">
+            Standing on decades of open media software
+          </h2>
+          <p class="mt-3 text-sm leading-relaxed text-legend-dim">
+            Longplay does not invent a new video format or playback stack. It brings together well-established, open-source media tools that have been trusted by archivists and developers for years.
+          </p>
+
+          <ul class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {
+              builtWithTools.map((tool) => (
+                <li class="flex flex-col justify-between rounded border border-chassis-edge bg-chassis-deep p-4">
+                  <div>
+                    <div class="flex items-start justify-between gap-2">
+                      <h3 class="font-legend text-base tracking-wide text-legend">
+                        {tool.name}
+                      </h3>
+                      <a
+                        href={tool.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`More info about ${tool.name}`}
+                        class="shrink-0 font-legend text-[11px] tracking-[0.08em] uppercase text-vcr-amber hover:underline"
+                      >
+                        Info →
+                      </a>
+                    </div>
+                    <p class="mt-1.5 text-xs leading-relaxed text-legend-dim">
+                      {tool.role}
+                    </p>
+                  </div>
+                  <p class="mt-3 border-t border-chassis-edge pt-2 font-legend text-[11px] tracking-[0.04em] text-legend-dim">
+                    License: {tool.license}
+                  </p>
+                </li>
+              ))
+            }
+          </ul>
+
+          <div class="mt-5 flex flex-wrap items-center gap-4 border-t border-chassis-edge pt-4 text-xs text-legend-dim">
+            <a
+              href={`${GITHUB_REPO_URL}/blob/main/docs/macos-third-party.txt`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="font-legend tracking-[0.08em] uppercase text-vcr-amber hover:underline"
+            >
+              Third-party native notices →
+            </a>
+            <a
+              href={`${GITHUB_REPO_URL}/tree/main/docs/licenses`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="font-legend tracking-[0.08em] uppercase text-vcr-amber hover:underline"
+            >
+              Bundled license texts →
+            </a>
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="font-legend tracking-[0.08em] uppercase text-legend-dim hover:text-legend"
+            >
+              Source repository →
+            </a>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

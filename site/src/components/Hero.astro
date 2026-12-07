@@ -1,0 +1,68 @@
+---
+import { Image } from 'astro:assets';
+import heroLibrary from '../assets/images/hero-library.jpg';
+---
+
+<section class="relative overflow-hidden border-b border-chassis-edge bg-chassis-deep">
+  <div class="mx-auto max-w-6xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-20">
+    <div class="mx-auto max-w-3xl text-center">
+      <div class="mb-5 flex justify-center">
+        <span class="vcr-paper-pill">
+          <span class="h-1.5 w-1.5 rounded-full bg-vcr-green" aria-hidden="true"></span>
+          Open MKV + SQLite · No Lock-In
+        </span>
+      </div>
+
+      <h1 class="font-legend text-4xl leading-[1.08] tracking-wide text-legend sm:text-5xl md:text-6xl">
+        A shelf for your home movies.<br />
+        <span class="text-vcr-amber">Files that stay yours.</span>
+      </h1>
+
+      <p class="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-legend-dim sm:text-lg">
+        VHS was dependable until the magnetic tape started to fade. Longplay helps you organize digitized family recordings into the VHS of today: ordinary MKV files in a folder you choose, with a plain SQLite catalog beside them. No cloud lock-in, no proprietary vault, and nothing to export if you switch apps later.
+      </p>
+
+      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <a href="#download" class="vcr-key vcr-key-primary px-6 py-3 text-sm">
+          Download for macOS
+        </a>
+        <a href="#portability" class="vcr-key px-5 py-3 text-sm">
+          How Your Files Stay Portable
+        </a>
+      </div>
+
+      <p class="mt-4 font-legend text-xs tracking-[0.06em] uppercase text-legend-dim">
+        Free &amp; open source · Apple Silicon macOS bundle · Source builds for Windows &amp; Linux
+      </p>
+    </div>
+
+    <figure class="mt-12">
+      <div class="vcr-faceplate p-2 sm:p-3">
+        <div class="mb-2 flex items-center justify-between px-2 py-1">
+          <div class="flex items-center gap-2">
+            <span class="inline-block h-2 w-2 rounded-full bg-vcr-red-led shadow-[0_0_6px_var(--color-vcr-red-led)]" aria-hidden="true"></span>
+            <span class="vcr-legend-label">Library Deck · Shelf View</span>
+          </div>
+          <span class="vcr-glass px-2.5 py-0.5 font-segment text-xs tracking-wider text-vcr-amber" aria-hidden="true">
+            1999
+          </span>
+        </div>
+
+        <div class="overflow-hidden rounded border border-chassis-edge bg-glass">
+          <Image
+            src={heroLibrary}
+            alt="Longplay desktop app showing a chronological shelf of VHS tapes with handwritten labels, month markers, and a left sidebar with search and family albums"
+            widths={[800, 1280, 1920]}
+            sizes="(max-width: 768px) 100vw, 1120px"
+            loading="eager"
+            fetchpriority="high"
+            class="block h-auto w-full"
+          />
+        </div>
+      </div>
+      <figcaption class="mt-3 text-center text-xs text-legend-dim">
+        Sample library shown. Every tape on the shelf is a regular <code class="rounded bg-chassis-raised px-1.5 py-0.5 text-legend">.mkv</code> file sitting in a folder on your drive.
+      </figcaption>
+    </figure>
+  </div>
+</section>

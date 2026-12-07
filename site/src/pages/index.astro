@@ -1,0 +1,19 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Hero from '../components/Hero.astro';
+import PortabilitySection from '../components/PortabilitySection.astro';
+import FeaturesSection from '../components/FeaturesSection.astro';
+import DownloadSection from '../components/DownloadSection.astro';
+import BlogPreviewSection from '../components/BlogPreviewSection.astro';
+---
+
+<BaseLayout
+  title="Longplay: Home Video Library"
+  description="A simple home video library that keeps your digitized VHS tapes and family movies in ordinary MKV files and a SQLite catalog, with no lock-in."
+>
+  <Hero />
+  <PortabilitySection />
+  <FeaturesSection />
+  <DownloadSection />
+  <BlogPreviewSection />
+</BaseLayout>

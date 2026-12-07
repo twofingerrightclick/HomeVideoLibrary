@@ -1,0 +1,139 @@
+---
+import { GITHUB_REPO_URL, withBase } from '../lib/urls';
+
+interface Props {
+  currentPath?: string;
+}
+
+const { currentPath = '/' } = Astro.props;
+const cleanPath = currentPath.replace(/\/+$/, '');
+const isTerms = cleanPath.endsWith('/terms');
+const isAbout = cleanPath.endsWith('/about');
+const isBlog = cleanPath.endsWith('/blog') || cleanPath.includes('/blog/');
+
+const navItems = [
+  { label: 'Portability', href: `${withBase('/')}#portability` },
+  { label: 'Features', href: `${withBase('/')}#features` },
+  { label: 'Blog', href: withBase('/blog/'), active: isBlog },
+  { label: 'About', href: withBase('/about/'), active: isAbout },
+  { label: 'Terms', href: withBase('/terms/'), active: isTerms },
+];
+---
+
+<header class="sticky top-0 z-40 border-b border-chassis-edge bg-chassis/95 backdrop-blur-md">
+  <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+    <a
+      href={withBase('/')}
+      class="group flex items-center gap-3 text-legend no-underline"
+      aria-label="Longplay home"
+    >
+      <span
+        class="flex h-8 w-8 items-center justify-center rounded border border-chassis-highlight bg-chassis-deep shadow-inner"
+        aria-hidden="true"
+      >
+        <span class="flex w-5 flex-col gap-0.5">
+          <span class="h-1 w-full rounded-[1px] bg-paper"></span>
+          <span class="h-1 w-full rounded-[1px] bg-vcr-amber"></span>
+          <span class="h-1 w-4/5 rounded-[1px] bg-vcr-red"></span>
+        </span>
+      </span>
+      <span class="flex flex-col leading-none">
+        <span class="font-legend text-base tracking-[0.12em] uppercase text-legend group-hover:text-white">
+          Longplay
+        </span>
+        <span class="font-legend text-[11px] tracking-[0.08em] uppercase text-legend-dim">
+          Home Video Library
+        </span>
+      </span>
+    </a>
+
+    <nav aria-label="Primary" class="hidden items-center gap-6 md:flex">
+      {
+        navItems.map((item) => (
+          <a
+            href={item.href}
+            aria-current={item.active ? 'page' : undefined}
+            class:list={[
+              'font-legend text-xs tracking-[0.1em] uppercase transition-colors',
+              item.active ? 'text-vcr-amber' : 'text-legend-dim hover:text-legend',
+            ]}
+          >
+            {item.label}
+          </a>
+        ))
+      }
+      <a
+        href={GITHUB_REPO_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="font-legend text-xs tracking-[0.1em] uppercase text-legend-dim transition-colors hover:text-legend"
+      >
+        GitHub
+      </a>
+    </nav>
+
+    <div class="flex items-center gap-2">
+      <a href={`${withBase('/')}#download`} class="vcr-key vcr-key-primary text-xs">
+        Download
+      </a>
+
+      <details class="relative md:hidden" data-mobile-menu>
+        <summary class="vcr-key list-none text-xs [&::-webkit-details-marker]:hidden" aria-label="Navigation menu">
+          Menu
+        </summary>
+        <nav
+          aria-label="Mobile"
+          class="vcr-faceplate absolute right-0 mt-2 flex w-48 flex-col gap-1 p-2 shadow-xl"
+        >
+          {
+            navItems.map((item) => (
+              <a
+                href={item.href}
+                aria-current={item.active ? 'page' : undefined}
+                class:list={[
+                  'rounded px-3 py-2 font-legend text-xs tracking-[0.1em] uppercase transition-colors',
+                  item.active
+                    ? 'bg-chassis-deep text-vcr-amber'
+                    : 'text-legend hover:bg-chassis-deep',
+                ]}
+              >
+                {item.label}
+              </a>
+            ))
+          }
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="rounded px-3 py-2 font-legend text-xs tracking-[0.1em] uppercase text-legend-dim hover:bg-chassis-deep hover:text-legend"
+          >
+            GitHub
+          </a>
+        </nav>
+      </details>
+    </div>
+  </div>
+</header>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>('[data-mobile-menu]');
+  if (menu) {
+    const summary = menu.querySelector('summary');
+    menu.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => {
+        menu.open = false;
+      });
+    });
+    document.addEventListener('click', (event) => {
+      if (menu.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && menu.open) {
+        menu.open = false;
+        summary?.focus();
+      }
+    });
+  }
+</script>

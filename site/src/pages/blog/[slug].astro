@@ -1,0 +1,164 @@
+---
+import { render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { formatBlogDate, getSortedBlogPosts, type BlogPost } from '../../lib/blog';
+import { withBase } from '../../lib/urls';
+
+interface Props {
+  post: BlogPost;
+  otherPosts: BlogPost[];
+}
+
+export async function getStaticPaths() {
+  const allPosts = await getSortedBlogPosts();
+  return allPosts.map((post) => ({
+    params: { slug: post.id },
+    props: {
+      post,
+      otherPosts: allPosts.filter((p) => p.id !== post.id),
+    },
+  }));
+}
+
+const { post, otherPosts } = Astro.props;
+const { Content } = await render(post);
+---
+
+<BaseLayout
+  title={`${post.data.title} · Longplay Blog`}
+  description={post.data.description}
+  ogType="article"
+  publishedTime={post.data.pubDate.toISOString()}
+>
+  <article class="border-b border-chassis-edge bg-chassis-deep py-14 sm:py-20">
+    <div class="mx-auto max-w-3xl px-4 sm:px-6">
+      <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <a href={withBase('/blog/')} class="vcr-key text-xs">
+          <span aria-hidden="true">←</span> All Posts
+        </a>
+        <div class="flex flex-wrap items-center gap-2 text-xs text-legend-dim">
+          <time datetime={post.data.pubDate.toISOString()}>
+            {formatBlogDate(post.data.pubDate)}
+          </time>
+          <span aria-hidden="true">·</span>
+          <span>{post.data.readingTime}</span>
+          <span aria-hidden="true">·</span>
+          <span>By {post.data.author}</span>
+        </div>
+      </div>
+
+      <header class="border-b border-chassis-edge pb-8">
+        {post.data.tags.length > 0 && (
+          <ul class="mb-4 flex flex-wrap gap-2" aria-label="Post tags">
+            {post.data.tags.map((tag) => (
+              <li class="rounded border border-chassis-edge bg-chassis px-2.5 py-0.5 font-legend text-[11px] tracking-[0.06em] uppercase text-vcr-amber">
+                {tag}
+              </li>
+            ))}
+          </ul>
+        )}
+        <h1 class="font-legend text-3xl leading-[1.12] tracking-wide text-legend sm:text-4xl md:text-5xl">
+          {post.data.title}
+        </h1>
+        <p class="mt-4 text-base leading-relaxed text-legend-dim sm:text-lg">
+          {post.data.description}
+        </p>
+      </header>
+
+      <div class="vcr-prose mt-8" data-blog-content>
+        <Content />
+      </div>
+
+      <span class="sr-only" aria-live="polite" data-copy-status></span>
+
+      <aside class="vcr-faceplate mt-12 p-6">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p class="vcr-legend-label text-vcr-amber">Ready to organize your tapes?</p>
+            <p class="mt-1 text-sm text-legend-dim">
+              Download Longplay or browse the source on GitHub. Your files stay in ordinary MKVs on your own drive.
+            </p>
+          </div>
+          <a href={`${withBase('/')}#download`} class="vcr-key vcr-key-primary shrink-0 text-xs">
+            Get Longplay
+          </a>
+        </div>
+      </aside>
+
+      {otherPosts.length > 0 && (
+        <section class="mt-12 border-t border-chassis-edge pt-8" aria-labelledby="more-from-the-blog">
+          <h2 id="more-from-the-blog" class="vcr-legend-label">More From the Blog</h2>
+          <div class="mt-4 grid grid-cols-1 gap-4">
+            {otherPosts.map((other) => (
+              <a
+                href={withBase(`/blog/${other.id}/`)}
+                class="vcr-faceplate block p-5 transition-colors hover:border-chassis-highlight"
+              >
+                <p class="text-xs text-legend-dim">
+                  <time datetime={other.data.pubDate.toISOString()}>
+                    {formatBlogDate(other.data.pubDate)}
+                  </time>
+                  <span aria-hidden="true"> · </span>
+                  <span>{other.data.readingTime}</span>
+                </p>
+                <h3 class="mt-1 font-legend text-xl tracking-wide text-legend">
+                  {other.data.title}
+                </h3>
+                <p class="mt-1.5 text-sm text-legend-dim">
+                  {other.data.description}
+                </p>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  </article>
+</BaseLayout>
+
+<script>
+  const content = document.querySelector<HTMLElement>('[data-blog-content]');
+  const statusEl = document.querySelector<HTMLElement>('[data-copy-status]');
+
+  if (content && navigator.clipboard) {
+    content.querySelectorAll<HTMLPreElement>('pre').forEach((pre) => {
+      const code = pre.querySelector('code');
+      const text = code?.textContent ?? pre.textContent ?? '';
+      if (!text.trim()) return;
+
+      const isPrompt = pre.dataset.language === 'text';
+      const defaultLabel = isPrompt ? 'Copy Prompt' : 'Copy';
+      let resetTimer: number | undefined;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'vcr-key mt-2 text-xs';
+      btn.textContent = defaultLabel;
+
+      const scheduleReset = () => {
+        if (resetTimer !== undefined) window.clearTimeout(resetTimer);
+        resetTimer = window.setTimeout(() => {
+          btn.textContent = defaultLabel;
+          resetTimer = undefined;
+        }, 2000);
+      };
+
+      btn.addEventListener('click', () => {
+        navigator.clipboard
+          .writeText(text)
+          .then(() => {
+            btn.textContent = 'Copied';
+            if (statusEl) statusEl.textContent = `${defaultLabel}: copied to clipboard`;
+            scheduleReset();
+          })
+          .catch(() => {
+            btn.textContent = 'Copy failed';
+            if (statusEl) statusEl.textContent = 'Failed to copy to clipboard';
+            scheduleReset();
+          });
+      });
+
+      pre.after(btn);
+    });
+  }
+</script>
