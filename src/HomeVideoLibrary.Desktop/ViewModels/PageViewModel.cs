@@ -16,6 +16,9 @@ public abstract class PageViewModel : ViewModelBase, IAsyncDisposable
     /// no page is ever a dead end.</summary>
     public virtual bool HasBackKey => false;
 
+    /// <summary>Whether the page currently has unsaved edits or an active save.</summary>
+    public virtual bool HasUnsavedWork => false;
+
     /// <summary>Whether the page shows or works on <paramref name="videoId"/>, so the video cannot leave the library
     /// while the page is open.</summary>
     public virtual bool Shows(Guid videoId) => false;

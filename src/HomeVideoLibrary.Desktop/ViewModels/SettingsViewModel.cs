@@ -1,12 +1,13 @@
 using System.Diagnostics;
 using HomeVideoLibrary.Core;
+using HomeVideoLibrary.Desktop.Updates;
 using HomeVideoLibrary.Infrastructure;
 using HomeVideoLibrary.UI.Audio;
 
 namespace HomeVideoLibrary.Desktop.ViewModels;
 
 /// <summary>Library settings: the library folder, refreshing the model from the MKVs (status and per-file errors), media
-/// tool health and button sounds (persisted, off by default).</summary>
+/// tool health, button sounds (persisted, off by default) and macOS auto-updates.</summary>
 public sealed class SettingsViewModel : ViewModelBase
 {
     private readonly LibrarySettings _settings;
@@ -18,11 +19,14 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly Func<bool> _canOpenLibrary;
     private readonly Func<bool> _nothingHoldsAVideo;
     private readonly Action<string> _status;
+    private readonly AppUpdater _updater;
+    private readonly Action<Action> _post;
     private CancellationTokenSource? _indexCancellation;
     private Task? _indexRun;
     private IReadOnlyList<string> _indexErrors = [];
     private string _libraryRoot = "Choose a library folder to begin", _indexStatus = "", _toolHealth = "";
     private bool _isIndexing, _soundEffects;
+    private UpdateSnapshot _updateSnapshot;
 
     /// <param name="toolsReady">Whether every media tool answered; refreshing needs them.</param>
     /// <param name="openLibrary">Opens the library at a chosen folder.</param>
@@ -31,15 +35,21 @@ public sealed class SettingsViewModel : ViewModelBase
     /// <param name="nothingHoldsAVideo">Whether no page or job holds a video's path, so a refresh may finish renaming
     /// videos whose publication was committed but not completed.</param>
     public SettingsViewModel(LibrarySettings settings, IClickSoundService sounds, IInteraction interaction, Func<LibraryModel?> model,
-        Func<bool> toolsReady, Func<string, Task> openLibrary, Func<bool> canOpenLibrary, Func<bool> nothingHoldsAVideo, Action<string> status)
+        Func<bool> toolsReady, Func<string, Task> openLibrary, Func<bool> canOpenLibrary, Func<bool> nothingHoldsAVideo, Action<string> status,
+        AppUpdater updater, Action<Action> post)
     {
         _settings = settings; _sounds = sounds; _interaction = interaction; _model = model; _toolsReady = toolsReady;
         _openLibrary = openLibrary; _canOpenLibrary = canOpenLibrary; _nothingHoldsAVideo = nothingHoldsAVideo; _status = status;
+        _updater = updater; _post = post;
+        _updateSnapshot = _updater.GetSnapshot();
         ChooseFolderCommand = new AsyncCommand(_ => ChooseFolderAsync(), () => _canOpenLibrary(), context: "Choose library");
         CreateLibraryCommand = new AsyncCommand(_ => CreateLibraryAsync(), () => _canOpenLibrary(), context: "Create library");
         RefreshCommand = new AsyncCommand(_ => RefreshIndexAsync(), () => CanRefresh, context: "Refresh library");
         RebuildCommand = new AsyncCommand(_ => RefreshIndexAsync(force: true), () => CanRefresh, context: "Rebuild library");
         CancelIndexCommand = new RelayCommand(CancelIndex, () => IsIndexing);
+        CheckForUpdatesCommand = new AsyncCommand(token => _updater.CheckForUpdatesAsync(token), () => _updateSnapshot.CanCheck, context: "Check for updates");
+        DownloadAndRestartCommand = new AsyncCommand(token => _updater.DownloadAndRestartAsync(token), () => _updateSnapshot.CanDownloadAndRestart, context: "Download and restart");
+        _updater.SnapshotChanged += OnUpdateSnapshotChanged;
     }
 
     /// <summary>Picks and opens another library; disabled while one is opening, the app is closing or jobs run.</summary>
@@ -51,6 +61,8 @@ public sealed class SettingsViewModel : ViewModelBase
     /// <summary>Re-reads every MKV, not only changed ones.</summary>
     public AsyncCommand RebuildCommand { get; }
     public RelayCommand CancelIndexCommand { get; }
+    public AsyncCommand CheckForUpdatesCommand { get; }
+    public AsyncCommand DownloadAndRestartCommand { get; }
 
     public string LibraryRoot { get => _libraryRoot; internal set => SetProperty(ref _libraryRoot, value); }
     public string IndexStatus { get => _indexStatus; private set => SetProperty(ref _indexStatus, value); }
@@ -60,6 +72,16 @@ public sealed class SettingsViewModel : ViewModelBase
     public bool IsIndexing { get => _isIndexing; private set { if (SetProperty(ref _isIndexing, value)) UpdateCommands(); } }
     /// <summary>Which media tools are missing and what they disable, or that all are present.</summary>
     public string ToolHealth { get => _toolHealth; internal set => SetProperty(ref _toolHealth, value); }
+    public string CurrentVersion => $"Current version: {_updateSnapshot.CurrentVersion}";
+    public bool UpdatesSupported => _updateSnapshot.IsSupported;
+    public string UpdateStatus => _updateSnapshot.StatusMessage;
+    public bool HasAvailableUpdate => _updateSnapshot.AvailableVersion is not null;
+    public string DownloadUpdateButtonText => _updateSnapshot.Stage switch
+    {
+        UpdateStage.Downloading => "DOWNLOADING…",
+        UpdateStage.ReadyToRestart => "RESTART TO UPDATE",
+        _ => "DOWNLOAD & RESTART",
+    };
     private bool CanRefresh => _model() is not null && !IsIndexing;
 
     /// <summary>Button click sounds. User-edited; applied at once and saved with the settings.</summary>
@@ -113,7 +135,20 @@ public sealed class SettingsViewModel : ViewModelBase
     {
         ChooseFolderCommand.RaiseCanExecuteChanged(); CreateLibraryCommand.RaiseCanExecuteChanged();
         RefreshCommand.RaiseCanExecuteChanged(); RebuildCommand.RaiseCanExecuteChanged(); CancelIndexCommand.RaiseCanExecuteChanged();
+        CheckForUpdatesCommand.RaiseCanExecuteChanged(); DownloadAndRestartCommand.RaiseCanExecuteChanged();
     }
+
+    private void OnUpdateSnapshotChanged(UpdateSnapshot snapshot) => _post(() =>
+    {
+        _updateSnapshot = _updater.GetSnapshot();
+        OnPropertyChanged(nameof(CurrentVersion));
+        OnPropertyChanged(nameof(UpdatesSupported));
+        OnPropertyChanged(nameof(UpdateStatus));
+        OnPropertyChanged(nameof(HasAvailableUpdate));
+        OnPropertyChanged(nameof(DownloadUpdateButtonText));
+        CheckForUpdatesCommand.RaiseCanExecuteChanged();
+        DownloadAndRestartCommand.RaiseCanExecuteChanged();
+    });
 
     /// <summary>Reconciles the model with the files: reads new or changed MKVs (every MKV when <paramref name="force"/>).
     /// While a refresh is already running this waits for it instead.</summary>

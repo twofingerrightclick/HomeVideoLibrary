@@ -159,6 +159,7 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
         : Details.RecordedDateError is { } error ? "Recorded date: " + error : null;
 
     LibraryVideo IEditHost.Source => (_snapshot.Find(Id) ?? _dependencies.Record).ToLibraryVideo();
+    public override bool HasUnsavedWork => Details.IsDirty || Details.SaveCommand.IsRunning;
     TimeSpan IEditHost.Playhead => Player.Position;
     bool IEditHost.IsPlayheadResting => !Player.IsPlaying;
     bool IEditHost.IsEditShown => SelectedTab == (int)InspectorTab.Edit && IsInspectorShown;

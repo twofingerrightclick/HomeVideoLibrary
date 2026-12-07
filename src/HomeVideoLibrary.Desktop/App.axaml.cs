@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using HomeVideoLibrary.Desktop.ViewModels;
 using HomeVideoLibrary.Desktop.Views;
 using HomeVideoLibrary.Infrastructure;
@@ -29,6 +30,7 @@ public sealed partial class App : Application
             {
                 Interaction = new WindowInteraction(() => desktop.MainWindow),
                 Trash = FileTrash.ForCurrentPlatform(() => windowHandle),
+                ShutdownApplication = () => Dispatcher.UIThread.Post(() => desktop.Shutdown()),
             });
             AppErrors.Reported += viewModel.ShowError;
             var window = new MainWindow { DataContext = viewModel };

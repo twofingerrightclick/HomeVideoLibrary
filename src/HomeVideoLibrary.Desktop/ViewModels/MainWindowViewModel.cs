@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia.Threading;
 using HomeVideoLibrary.Core;
 using HomeVideoLibrary.Desktop.Playback;
+using HomeVideoLibrary.Desktop.Updates;
 using HomeVideoLibrary.Desktop.ViewModels.Editing;
 using HomeVideoLibrary.Desktop.ViewModels.VideoPage;
 using HomeVideoLibrary.Infrastructure;
@@ -38,6 +39,11 @@ public sealed record MainWindowDependencies
     public Action<Action> Post { get; init; } = action => Dispatcher.UIThread.Post(action);
     /// <summary>The clock for toasts and job estimates.</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
+    /// <summary>Creates the app auto-updater. Tests can inject a fake backend.</summary>
+    public Func<Func<Task<string?>>, Action, AppUpdater> CreateUpdater { get; init; } = AppUpdater.CreateDefault;
+    /// <summary>Initiates graceful Avalonia desktop shutdown on the UI thread (for example after arming a Velopack
+    /// <c>WaitExitThenApplyUpdates</c> restart). Tests leave this as a no-op.</summary>
+    public Action ShutdownApplication { get; init; } = () => { };
 }
 
 /// <summary>The window shell and the only adapter from <see cref="LibraryModel"/> to the UI: it opens and releases the
@@ -69,10 +75,12 @@ public sealed class MainWindowViewModel : ViewModelBase
     private (string Root, bool Missing)? _unopened;
     private PageViewModel? _page;
     private readonly VideoPageSession _videoPageSession = new();
+    private readonly AppUpdater _updater;
 
     public MainWindowViewModel(MainWindowDependencies dependencies)
     {
         _dependencies = dependencies;
+        _updater = dependencies.CreateUpdater(PrepareForUpdateRestartAsync, dependencies.ShutdownApplication);
         Jobs = new JobQueue(OpenJobOutputAsync, dependencies.Time);
         Jobs.Finished += JobFinished;
         Jobs.Drained += LaneDrained;
@@ -91,7 +99,8 @@ public sealed class MainWindowViewModel : ViewModelBase
             LeavePagesShowingAsync, () => IsSettled && _lock is not null, message => Status = message, RefreshView);
         Shelf.MoveToTrashCommand = Trash.MoveSelectedToTrashCommand;
         Settings = new SettingsViewModel(dependencies.Settings, dependencies.Sounds, dependencies.Interaction, () => _model, () => ToolsReady,
-            OpenLibraryAsync, () => IsSettled && !Jobs.HasActive, () => Page is null && !Jobs.HasActive, message => Status = message);
+            OpenLibraryAsync, () => IsSettled && !Jobs.HasActive, () => Page is null && !Jobs.HasActive, message => Status = message,
+            _updater, dependencies.Post);
         Settings.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(SettingsViewModel.IsIndexing)) _strips?.BusyChanged(); };
         Shelf.SelectionChanged += UpdateCommands;
         Shelf.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(ShelfViewModel.IsEmpty)) NotifyViewState(); };
@@ -468,6 +477,44 @@ public sealed class MainWindowViewModel : ViewModelBase
         return true;
     }
 
+    private Task<string?> PrepareForUpdateRestartAsync()
+    {
+        var ready = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _dependencies.Post(() => _ = PrepareForUpdateRestartOnUiThreadAsync(ready));
+        return ready.Task;
+    }
+
+    private async Task PrepareForUpdateRestartOnUiThreadAsync(TaskCompletionSource<string?> ready)
+    {
+        try
+        {
+            if (BusyForUpdateReason() is { } busy)
+            {
+                ready.TrySetResult(busy);
+                return;
+            }
+            if (!await RequestCloseAsync())
+            {
+                ready.TrySetResult("Finish active work before restarting to update.");
+                return;
+            }
+            ready.TrySetResult(null);
+        }
+        catch (Exception exception)
+        {
+            ready.TrySetException(exception);
+        }
+    }
+
+    internal string? BusyForUpdateReason()
+    {
+        if (!IsSettled) return "Wait for the library to finish opening or closing before restarting to update.";
+        if (Jobs.HasActive) return "Wait for active jobs in Activity to finish before restarting to update.";
+        if (Settings.IsIndexing) return "Wait for the library refresh to finish before restarting to update.";
+        if (Page?.HasUnsavedWork == true) return "Save or discard your unsaved changes before restarting to update.";
+        return null;
+    }
+
     /// <summary>Awaits a library switch or close and then re-checks the commands it held off: only once it has
     /// completed does <see cref="IsSettled"/> read true.</summary>
     private async Task<T> UpdateCommandsAfterAsync<T>(Task<T> flow)
@@ -503,6 +550,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     /// which folder was missing or could not be opened.</summary>
     public async Task RestoreLibraryAsync()
     {
+        _ = _updater.CheckForUpdatesOnStartupAsync();
         try
         {
             await Settings.LoadAsync();

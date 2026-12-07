@@ -38,6 +38,15 @@
     <c:SectionHeader Title="BUTTON SOUNDS"/>
     <ToggleSwitch IsChecked="{Binding SoundEffects, Mode=TwoWay}" OnContent="Click when keys are pressed" OffContent="Silent"/>
    </StackPanel>
+   <StackPanel Spacing="8">
+    <c:SectionHeader Title="UPDATES"/>
+    <TextBlock Classes="meta" Text="{Binding CurrentVersion}" TextWrapping="Wrap"/>
+    <TextBlock Classes="meta" Text="{Binding UpdateStatus}" TextWrapping="Wrap"/>
+    <StackPanel Orientation="Horizontal" Spacing="10">
+     <c:PlasticButton Classes="toolbar" Content="CHECK FOR UPDATES" Command="{Binding CheckForUpdatesCommand}"/>
+     <c:PlasticButton Classes="toolbar" Content="{Binding DownloadUpdateButtonText}" Command="{Binding DownloadAndRestartCommand}" IsVisible="{Binding HasAvailableUpdate}"/>
+    </StackPanel>
+   </StackPanel>
    <c:PlasticButton Classes="toolbar" Content="ABOUT HOME VIDEO LIBRARY…"
                     HorizontalAlignment="Left" Click="ShowAbout"/>
   </StackPanel>

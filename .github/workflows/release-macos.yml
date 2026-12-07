@@ -1,0 +1,172 @@
+name: Release macOS (Apple Silicon)
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.2.0 or 0.2.0-beta.1). Defaults to VersionPrefix when empty.'
+        required: false
+        type: string
+      publish:
+        description: 'Publish release immediately (leave false to create a draft release).'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release-macos-arm64:
+    runs-on: macos-15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+      INPUT_VERSION: ${{ inputs.version }}
+      INPUT_PUBLISH: ${{ inputs.publish }}
+      RELEASES_DIR: ${{ runner.temp }}/velopack-releases
+      VERIFY_DIR: ${{ runner.temp }}/velopack-verify
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${INPUT_VERSION:-}" ]]; then
+            ver="${INPUT_VERSION#v}"
+          elif [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            ver="${GITHUB_REF_NAME#v}"
+          else
+            ver="$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("src/HomeVideoLibrary.Desktop/HomeVideoLibrary.Desktop.csproj").findtext(".//VersionPrefix"))')"
+          fi
+          if [[ ! "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid SemVer version: $ver" >&2
+            exit 1
+          fi
+          echo "value=$ver" >> "$GITHUB_OUTPUT"
+          if [[ "$ver" == *-* ]]; then
+            echo "pre=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pre=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install native media dependencies (FFmpeg, MKVToolNix, VLC 3)
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew update
+          brew install ffmpeg mkvtoolnix
+          brew install --cask vlc
+
+      - name: Run test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet test HomeVideoLibrary.sln
+
+      - name: Install Velopack CLI (vpk)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet tool install --global vpk --version 1.2.161 --allow-roll-forward
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Download previous release for delta updates
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IS_PRE: ${{ steps.version.outputs.pre }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RELEASES_DIR"
+          args=(
+            download github
+            --repoUrl "https://github.com/${GITHUB_REPOSITORY}"
+            --channel osx-arm64
+            --outputDir "$RELEASES_DIR"
+            --token "$GITHUB_TOKEN"
+          )
+          if [[ "$IS_PRE" == "true" ]]; then
+            args+=(--pre)
+          fi
+          if ! vpk "${args[@]}"; then
+            echo "No prior release downloaded (expected for the first release); cleaning staging dir and continuing with full package."
+            rm -rf "${RELEASES_DIR:?}"/*
+          fi
+
+      - name: Build and pack macOS Apple Silicon release
+        shell: bash
+        env:
+          HVL_VERSION: ${{ steps.version.outputs.value }}
+          HVL_RELEASES_DIR: ${{ env.RELEASES_DIR }}
+          HVL_BUILD_NUMBER: ${{ github.run_number }}
+          APPLE_SIGN_APP_IDENTITY: ${{ secrets.APPLE_SIGN_APP_IDENTITY }}
+          APPLE_SIGN_INSTALL_IDENTITY: ${{ secrets.APPLE_SIGN_INSTALL_IDENTITY }}
+          APPLE_SIGN_ENTITLEMENTS: ${{ secrets.APPLE_SIGN_ENTITLEMENTS }}
+          APPLE_NOTARY_PROFILE: ${{ secrets.APPLE_NOTARY_PROFILE }}
+        run: |
+          set -euo pipefail
+          bash scripts/package-macos-velopack.sh "$HVL_VERSION"
+
+      - name: Verify signature and smoke-test final Velopack macOS bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf "$VERIFY_DIR"
+          mkdir -p "$VERIFY_DIR"
+          portable_zip="$(find "$RELEASES_DIR" -maxdepth 1 -name '*-Portable.zip' | head -n 1)"
+          if [[ -z "$portable_zip" ]]; then
+            echo "Expected a Velopack *-Portable.zip in $RELEASES_DIR" >&2
+            exit 1
+          fi
+          /usr/bin/ditto -x -k "$portable_zip" "$VERIFY_DIR"
+          packed_app="$(find "$VERIFY_DIR" -maxdepth 2 -name '*.app' -type d | head -n 1)"
+          if [[ -z "$packed_app" ]]; then
+            echo "Expected a .app bundle inside $portable_zip" >&2
+            exit 1
+          fi
+          /usr/bin/codesign --verify --deep --strict "$packed_app"
+          bash scripts/smoke-test-macos-package.sh "$packed_app"
+
+      - name: Upload release to GitHub Releases
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.value }}
+          IS_PRE: ${{ steps.version.outputs.pre }}
+          APPLE_SIGN_APP_IDENTITY: ${{ secrets.APPLE_SIGN_APP_IDENTITY }}
+        run: |
+          set -euo pipefail
+          args=(
+            upload github
+            --repoUrl "https://github.com/${GITHUB_REPOSITORY}"
+            --channel osx-arm64
+            --outputDir "$RELEASES_DIR"
+            --tag "v${VERSION}"
+            --releaseName "Home Video Library v${VERSION}"
+            --token "$GITHUB_TOKEN"
+          )
+          if [[ "$IS_PRE" == "true" ]]; then
+            args+=(--pre)
+          fi
+          # Publish automatically only when explicitly requested on workflow_dispatch or when a
+          # Developer ID signed tag release runs; unsigned builds upload as drafts for review.
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && "${INPUT_PUBLISH}" == "true" ]] \
+             || [[ "${GITHUB_REF_TYPE}" == "tag" && -n "${APPLE_SIGN_APP_IDENTITY:-}" ]]; then
+            args+=(--publish)
+          fi
+          vpk "${args[@]}"

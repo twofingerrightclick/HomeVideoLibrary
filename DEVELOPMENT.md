@@ -70,7 +70,24 @@ The smoke test copies and renames the app into a temporary folder, compiles a sm
 
 The manifest at `Contents/Resources/Native/manifest.json` records versions, original binary hashes/load paths and component provenance. Available Homebrew notices, exact formulas, installation receipts, SBOMs and additional upstream license texts accompany it. See [the third-party notice](docs/macos-third-party.txt): this is **not yet a completed redistribution compliance package**. Before distributing to others, assemble exact corresponding sources/build scripts/patches and complete notices and LGPL replacement/relinking information. The FFmpeg build is GPLv3-or-later; the VLC plugins tree must not be described as entirely LGPL. Upstream URLs and version manifests alone do not meet source-delivery obligations.
 
-The script signs every nested Mach-O and framework, then the app, with an **ad-hoc local signature**. This is a local/test build, not a Gatekeeper-ready public release. For public distribution, use a bundle identifier you control, arrange native code in Apple's standard signing locations as needed (the current local package keeps the native tree in Resources), sign with **Developer ID Application**, enable the hardened runtime with the required .NET entitlements, notarize with `xcrun notarytool`, and staple Apple's ticket. Validate on a clean macOS 15 Mac, including launching from Finder, importing, playback, metadata saves and editing. See [Avalonia's signing guide](https://docs.avaloniaui.net/docs/deployment/macos). That certificate-dependent release workflow is not automated here. Self-contained apps also need rebuilding to receive .NET and native dependency security patches.
+The script signs every nested Mach-O and framework, then the app, with an **ad-hoc local signature**. This is a local/test build, not a Gatekeeper-ready public release. For public distribution, use a bundle identifier you control, arrange native code in Apple's standard signing locations as needed (the current local package keeps the native tree in Resources), sign with **Developer ID Application**, enable the hardened runtime with the required .NET entitlements, notarize with `xcrun notarytool`, and staple Apple's ticket. Validate on a clean macOS 15 Mac, including launching from Finder, importing, playback, metadata saves and editing. See [Avalonia's signing guide](https://docs.avaloniaui.net/docs/deployment/macos). Self-contained apps also need rebuilding to receive .NET and native dependency security patches.
+
+### macOS Apple Silicon auto-updates (Velopack)
+
+Packaged `osx-arm64` builds support GitHub Releases auto-updates via **Velopack** (`1.2.161`) without changing how FFmpeg, MKVToolNix, or LibVLC are bundled:
+
+- `Program.Main` runs `VelopackApp.Build().Run();` before Avalonia initializes (a fast no-op for `dotnet run` and non-Velopack builds) so Velopack's startup hooks run before AppKit/Avalonia spins up.
+- `AppUpdater` checks GitHub Releases on the `osx-arm64` channel once silently at startup (only when running from a Velopack-packaged macOS ARM64 app) and exposes **Current version**, **CHECK FOR UPDATES**, and **DOWNLOAD & RESTART** in **Settings**.
+- **Avalonia + Velopack shutdown & threading nuance:** `UpdateManager.ApplyUpdatesAndRestart` exits the process immediately (`Environment.Exit(0)`), which bypasses Avalonia's desktop lifetime shutdown, native LibVLC teardown, hover-strip worker cleanup, and SQLite/library lock release. Instead, `AppUpdater` marshals its busy check and `MainWindowViewModel.RequestCloseAsync()` onto the UI thread (outside the updater lock), arms `UpdateManager.WaitExitThenApplyUpdates(..., silent: false, restart: true)` (which launches `UpdateMac` to wait up to 60 s for the current PID to exit), and then posts `desktop.Shutdown()` onto `Dispatcher.UIThread` so Avalonia, AppKit, and `desktop.Exit` clean up normally before `UpdateMac` swaps the `.app` and relaunches. Restarting is blocked while jobs, library refresh, or unsaved edits are active, and the pending/downloaded release is preserved for retry.
+- `scripts/package-macos-velopack.sh` invokes `scripts/package-macos.sh` to assemble and audit `Home Video Library.app` (including `Contents/Resources/Native`), verifies required files, and passes that `.app` bundle directly to `vpk pack --packId HomeVideoLibraryApp --channel osx-arm64 --runtime osx-arm64`. Because native tools rarely change between app updates, subsequent releases produce small delta `.nupkg` patches.
+- `.github/workflows/release-macos.yml` runs on `macos-15` for `v*.*.*` tags or `workflow_dispatch`, installs FFmpeg/MKVToolNix/VLC 3 via Homebrew, runs the test suite, downloads the prior release for delta patches (tolerating the first release), packs and smoke-tests the bundle, and publishes to GitHub Releases.
+
+```sh
+dotnet tool install --global vpk --version 1.2.161 --allow-roll-forward
+bash scripts/package-macos-velopack.sh 0.2.0
+```
+
+Set `APPLE_SIGN_APP_IDENTITY`, `APPLE_SIGN_INSTALL_IDENTITY`, and `APPLE_NOTARY_PROFILE` when signing and notarizing a public release so Gatekeeper accepts downloaded updates automatically.
 
 ## The library
 

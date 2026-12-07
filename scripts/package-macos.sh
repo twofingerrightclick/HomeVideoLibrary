@@ -20,18 +20,20 @@ if ! command -v dotnet >/dev/null; then
 fi
 output_root="$repo_dir/artifacts/macos"
 mkdir -p "$output_root"
-# Release versions come from reachable vMAJOR.MINOR.PATCH tags. Before the first
-# release tag, VersionPrefix in the desktop project is the source of truth.
+# Release versions come from HVL_VERSION, reachable vMAJOR.MINOR.PATCH tags, or VersionPrefix.
 release_tag="$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || true)"
-if [[ -n "$release_tag" ]]; then
+if [[ -n "${HVL_VERSION:-}" ]]; then
+  version="${HVL_VERSION#v}"
+elif [[ -n "$release_tag" ]]; then
   version="${release_tag#v}"
 else
   version="$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("src/HomeVideoLibrary.Desktop/HomeVideoLibrary.Desktop.csproj").findtext(".//VersionPrefix"))')"
 fi
-if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Expected a vMAJOR.MINOR.PATCH release tag or a valid desktop VersionPrefix; found $version." >&2
+if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+  echo "Expected a SemVer release version (MAJOR.MINOR.PATCH[-prerelease]); found $version." >&2
   exit 1
 fi
+numeric_version="${version%%-*}"
 revision="$(git rev-parse HEAD)"
 short_revision="$(git rev-parse --short=12 HEAD)"
 dirty="$(git status --porcelain --untracked-files=normal)"
@@ -74,7 +76,7 @@ python3 "$script_dir/bundle-macos-native.py" "$app/Contents/Resources/Native"
 dotnet publish src/HomeVideoLibrary.Desktop/HomeVideoLibrary.Desktop.csproj \
   -c Release -r "$rid" --self-contained true \
   -p:UseAppHost=true -p:PublishSingleFile=false -p:PublishTrimmed=false \
-  -p:Version="$version" -p:FileVersion="$version.$build_number" \
+  -p:Version="$version" -p:FileVersion="$numeric_version.$build_number" \
   -p:InformationalVersion="$informational_version" \
   -p:IncludeSourceRevisionInInformationalVersion=false -o "$app/Contents/MacOS"
 
@@ -87,7 +89,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>Home Video</string>
   <key>CFBundleDisplayName</key><string>Home Video Library</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleShortVersionString</key><string>$numeric_version</string>
   <key>CFBundleVersion</key><string>$build_number</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
@@ -112,6 +114,13 @@ cp "$repo_dir/docs/macos-third-party.txt" "$stage/$package_name/THIRD PARTY.txt"
 cp "$repo_dir/docs/macos-install.txt" "$stage/$package_name/READ ME.txt"
 # Audit the entire publish output, then sign every nested native file before the outer app.
 python3 "$script_dir/bundle-macos-native.py" "$app" --thin --audit --sign
+if [[ -n "${HVL_PACKAGE_DIR:-}" ]]; then
+  mkdir -p "$HVL_PACKAGE_DIR"
+  rm -rf "$HVL_PACKAGE_DIR/Home Video Library.app"
+  mv "$app" "$HVL_PACKAGE_DIR/Home Video Library.app"
+  echo "Built app bundle: $HVL_PACKAGE_DIR/Home Video Library.app"
+  exit 0
+fi
 mv "$stage/$package_name" "$destination"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$destination" "$destination.zip"
 echo "Built: $destination"
