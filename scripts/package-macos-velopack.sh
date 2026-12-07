@@ -51,7 +51,7 @@ app="$stage_app_dir/Home Video Library.app"
 required_files=(
   "$app/Contents/MacOS/HomeVideoLibrary"
   "$app/Contents/Info.plist"
-  "$app/Contents/Resources/AppIcon.icns"
+  "$app/Contents/Resources/app-icon.icns"
   "$app/Contents/Resources/build-info.json"
   "$app/Contents/Resources/Native/bin/ffmpeg"
   "$app/Contents/Resources/Native/bin/ffprobe"
