@@ -88,7 +88,7 @@ public sealed class PreviewCacheTests : IDisposable
         var tools = MediaTools.Discover();
         var source = Path.Combine(catalog.Paths.VideosDirectory, "real.mkv");
         var generated = await new MediaProcess().RunAsync(tools.Ffmpeg, ["-v", "error", "-n", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=10", "-t", "2",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", source], TimeSpan.FromSeconds(30));
+            "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p", source], TimeSpan.FromSeconds(30));
         Assert.Equal(0, generated.ExitCode);
         var previews = new PreviewCache(catalog.Paths, new MatroskaMetadataService(catalog, tools));
 

@@ -45,7 +45,7 @@ else
   trap 'rm -rf -- "$stage_app_dir"' EXIT
 fi
 
-HVL_VERSION="$version" HVL_PACKAGE_DIR="$stage_app_dir" bash "$script_dir/package-macos.sh" osx-arm64
+HVL_VERSION="$version" HVL_PACKAGE_DIR="$stage_app_dir" HVL_SKIP_APP_SIGN=1 bash "$script_dir/package-macos.sh" osx-arm64
 
 app="$stage_app_dir/Home Video Library.app"
 required_files=(

@@ -112,8 +112,12 @@ python3 "$script_dir/collect-macos-managed-notices.py" \
   src/HomeVideoLibrary.Desktop/obj/project.assets.json "$app/Contents/Resources/ManagedNotices"
 cp "$repo_dir/docs/macos-third-party.txt" "$stage/$package_name/THIRD PARTY.txt"
 cp "$repo_dir/docs/macos-install.txt" "$stage/$package_name/READ ME.txt"
-# Audit the entire publish output, then sign every nested native file before the outer app.
-python3 "$script_dir/bundle-macos-native.py" "$app" --thin --audit --sign
+# Contents/Resources/Native was already thinned, audited, and signed above; process the rest of the app.
+native_post_args=(--thin --audit --sign --exclude-subdir Contents/Resources/Native)
+if [[ "${HVL_SKIP_APP_SIGN:-0}" == "1" ]]; then
+  native_post_args+=(--skip-app-sign)
+fi
+python3 "$script_dir/bundle-macos-native.py" "$app" "${native_post_args[@]}"
 if [[ -n "${HVL_PACKAGE_DIR:-}" ]]; then
   mkdir -p "$HVL_PACKAGE_DIR"
   rm -rf "$HVL_PACKAGE_DIR/Home Video Library.app"

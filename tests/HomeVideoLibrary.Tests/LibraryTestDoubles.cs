@@ -99,6 +99,21 @@ internal static class TestLibrary
         return video;
     }
 
+    public static async Task<LibraryVideo[]> AddVideosAsync(LibraryCatalog catalog, IEnumerable<(string Name, DateTimeOffset? RecordedAt)> items)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var videos = new List<LibraryVideo>();
+        foreach (var (name, recordedAt) in items)
+        {
+            var id = Guid.NewGuid();
+            var video = new LibraryVideo(id, LibraryPaths.VideoRelativePath(id), name, TimeSpan.FromSeconds(10), now, recordedAt ?? now);
+            await File.WriteAllTextAsync(catalog.GetVideoPath(video.RelativePath), "source " + name);
+            videos.Add(video);
+        }
+        await catalog.AddBatchAsync(videos);
+        return [.. videos];
+    }
+
     public static VideoRecord Record(string name, DateTimeOffset? recordedAt = null, string title = "", string description = "",
         IReadOnlyList<string>? tags = null, IReadOnlyList<VideoChapterRecord>? chapters = null, VideoRecordState state = VideoRecordState.Ok)
     {

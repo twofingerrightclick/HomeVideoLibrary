@@ -24,7 +24,7 @@ public sealed class MediaValidatorTests : IDisposable
     [Fact]
     public async Task TruncatedFileFailsOnTheDecodedShortfall()
     {
-        var path = await CreateAsync("truncated.mkv", ["-c:v", "libx264", "-c:a", "aac"]);
+        var path = await CreateAsync("truncated.mkv", ["-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-c:a", "aac"]);
         await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Write))
             stream.SetLength(stream.Length / 2);
 
@@ -95,7 +95,7 @@ public sealed class MediaValidatorTests : IDisposable
     [Fact]
     public async Task ABrokenMatroskaClusterIsReportedEvenWhenNoDecoderComplains()
     {
-        var path = await CreateAsync("long.mkv", ["-c:v", "libx264", "-g", "25", "-c:a", "aac"], seconds: 240, size: "64x48");
+        var path = await CreateAsync("long.mkv", ["-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-g", "25", "-c:a", "aac"], seconds: 240, size: "64x48");
         var bytes = await File.ReadAllBytesAsync(path);
         var cluster = bytes.AsSpan(bytes.Length / 2).IndexOf(new byte[] { 0x1F, 0x43, 0xB6, 0x75 }) + bytes.Length / 2;
         new byte[] { 0x08, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0 }.CopyTo(bytes, cluster + 4);

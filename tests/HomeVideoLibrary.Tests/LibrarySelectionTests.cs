@@ -18,13 +18,9 @@ public sealed class LibrarySelectionTests : IDisposable
     private async Task<(MainWindowViewModel ViewModel, LibraryVideo[] Videos)> OpenAsync(params string[] names)
     {
         var catalog = await CreateCatalogAsync(Path.Combine(_root, "library"));
-        var videos = new List<LibraryVideo>();
-        for (var index = 0; index < names.Length; index++)
-        {
-            var video = await AddVideoAsync(catalog, names[index], new DateTimeOffset(2000 - index, 1, 1, 0, 0, 0, TimeSpan.Zero));
-            _files.Set(catalog.GetVideoPath(video.RelativePath), VideoMetadata.Empty with { Description = names[index] });
-            videos.Add(video);
-        }
+        var videos = await AddVideosAsync(catalog, names.Select((name, index) => (name, (DateTimeOffset?)new DateTimeOffset(2000 - index, 1, 1, 0, 0, 0, TimeSpan.Zero))));
+        for (var index = 0; index < videos.Length; index++)
+            _files.Set(catalog.GetVideoPath(videos[index].RelativePath), VideoMetadata.Empty with { Description = names[index] });
         var viewModel = new MainWindowViewModel(new MainWindowDependencies
         {
             Interaction = _interaction,

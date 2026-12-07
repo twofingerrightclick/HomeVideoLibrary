@@ -16,12 +16,11 @@ public sealed class BackfillTests : IDisposable
     private async Task<(LibraryModel Model, LibraryVideo[] Videos)> LibraryAsync(int count)
     {
         var catalog = await CreateCatalogAsync(Path.Combine(_root, "library"));
-        var videos = new List<LibraryVideo>();
-        for (var index = 0; index < count; index++)
-            videos.Add(await AddVideoAsync(catalog, $"video {index}", new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(-index)));
+        var videos = await AddVideosAsync(catalog, Enumerable.Range(0, count).Select(index =>
+            ($"video {index}", (DateTimeOffset?)new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(-index))));
         var model = new LibraryModel(catalog, _files);
         await model.LoadAsync();
-        return (model, [.. videos]);
+        return (model, videos);
     }
 
     [Fact]

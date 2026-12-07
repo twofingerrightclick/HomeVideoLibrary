@@ -264,7 +264,7 @@ public sealed class LibraryModelTests : IDisposable
     public async Task ReconcilePublishesOneDeltaPerBatchAndPicksUpNewCatalogRows()
     {
         var catalog = await CreateCatalogAsync(_root);
-        for (var index = 0; index < 30; index++) await AddVideoAsync(catalog, $"video {index}");
+        await AddVideosAsync(catalog, Enumerable.Range(0, 30).Select(index => ($"video {index}", (DateTimeOffset?)null)));
         var model = new LibraryModel(catalog, _files, readParallelism: 3);
         await model.LoadAsync();
         var late = await AddVideoAsync(catalog, "added by another window");
@@ -282,7 +282,7 @@ public sealed class LibraryModelTests : IDisposable
     public async Task CancelledReconcileKeepsFinishedBatches()
     {
         var catalog = await CreateCatalogAsync(_root);
-        for (var index = 0; index < 30; index++) await AddVideoAsync(catalog, $"video {index}");
+        await AddVideosAsync(catalog, Enumerable.Range(0, 30).Select(index => ($"video {index}", (DateTimeOffset?)null)));
         var model = new LibraryModel(catalog, _files, readParallelism: 1);
         await model.LoadAsync();
         using var cancellation = new CancellationTokenSource();

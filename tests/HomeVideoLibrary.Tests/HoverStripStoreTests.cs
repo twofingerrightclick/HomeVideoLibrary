@@ -222,7 +222,7 @@ public sealed class HoverStripStoreTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "sources"));
         var path = Path.Combine(_root, "sources", name);
         await ToolAsync(_tools.Ffmpeg, ["-v", "error", "-f", "lavfi", "-i", source, "-t", $"{seconds}", "-g", $"{keyframeEvery}",
-            "-c:v", "libx264", "-pix_fmt", "yuv420p", path]);
+            "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p", path]);
         return path;
     }
 

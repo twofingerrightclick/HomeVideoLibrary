@@ -6,6 +6,7 @@ No package manager, downloads, or mutations of installed dependencies are perfor
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -23,6 +24,15 @@ SYSTEM_PREFIXES = ("/usr/lib/", "/System/Library/")
 MACH_MAGIC = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca", b"\xca\xfe\xba\xbf"}
 MINIMUM = (15, 0, 0)
 REPO = Path(__file__).resolve().parent.parent
+MAX_WORKERS = os.cpu_count() or 4
+
+
+def parallel_map(func, items):
+    items = list(items)
+    if len(items) <= 1:
+        return [func(item) for item in items]
+    with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(items))) as pool:
+        return list(pool.map(func, items))
 
 
 def run(*args):
@@ -47,8 +57,40 @@ def is_macho(path):
         return stream.read(4) in MACH_MAGIC
 
 
-def native_files(root):
-    return sorted(path for path in root.rglob("*") if is_macho(path))
+def normalize_excludes(root, exclude_subdirs):
+    root = Path(root).resolve()
+    excluded = []
+    for rel in exclude_subdirs:
+        rel_path = Path(rel)
+        if rel_path.is_absolute():
+            raise ValueError(f"--exclude-subdir must be a relative path under {root}: {rel}")
+        candidate = (root / rel_path).resolve()
+        if candidate == root or not candidate.is_relative_to(root):
+            raise ValueError(f"--exclude-subdir must stay strictly inside {root}: {rel}")
+        excluded.append(candidate)
+    return tuple(excluded)
+
+
+def walk_paths(root, exclude_subdirs=()):
+    root = Path(root).resolve()
+    excluded = normalize_excludes(root, exclude_subdirs) if exclude_subdirs else ()
+    for dirpath, dirnames, filenames in os.walk(root):
+        current = Path(dirpath)
+        if excluded:
+            dirnames[:] = sorted(
+                name for name in dirnames
+                if not any((current / name) == ex or (current / name).is_relative_to(ex) for ex in excluded)
+            )
+        else:
+            dirnames.sort()
+        for name in dirnames:
+            yield current / name
+        for name in sorted(filenames):
+            yield current / name
+
+
+def native_files(root, exclude_subdirs=()):
+    return sorted(path for path in walk_paths(root, exclude_subdirs) if is_macho(path))
 
 
 def system_reference(reference):
@@ -95,15 +137,32 @@ def expand(reference, loader, executable):
     return reference.replace("@loader_path", str(loader.parent)).replace("@executable_path", str(executable.parent))
 
 
-def inventory(root):
+def inventory(root, hash_cache=None):
     """Content hashes AND symlink targets/modes; timestamps never establish cache validity."""
-    result = {}
+    entries = []
+    files_to_hash = []
+    seen_to_hash = set()
     for path in sorted(root.rglob("*")):
         relative = str(path.relative_to(root))
         if path.is_symlink():
-            result[relative] = {"link": os.readlink(path)}
+            entries.append((relative, "link", os.readlink(path), None))
         elif path.is_file():
-            result[relative] = {"sha256": sha256(path), "mode": path.stat().st_mode & 0o777}
+            resolved = path.resolve()
+            mode = path.stat().st_mode & 0o777
+            entries.append((relative, "file", resolved, mode))
+            if (hash_cache is None or resolved not in hash_cache) and resolved not in seen_to_hash:
+                seen_to_hash.add(resolved)
+                files_to_hash.append(resolved)
+    computed = dict(zip(files_to_hash, parallel_map(sha256, files_to_hash))) if files_to_hash else {}
+    if hash_cache is not None:
+        hash_cache.update(computed)
+    result = {}
+    for relative, kind, value, mode in entries:
+        if kind == "link":
+            result[relative] = {"link": value}
+        else:
+            digest = hash_cache[value] if hash_cache is not None else computed[value]
+            result[relative] = {"sha256": digest, "mode": mode}
     return result
 
 
@@ -125,6 +184,7 @@ class Bundle:
         self.metadata = {}
         self.edges = {}
         self.formulas = {}
+        self.source_hashes = {}
 
     def add_tree(self, source, destination):
         self.trees[source] = destination
@@ -181,8 +241,8 @@ class Bundle:
                 raise RuntimeError(f"Missing VLC runtime directory: {source}")
             self.add_tree(source, Path("vlc") / directory)
         while pending := sorted(set(self.mapping) - set(self.metadata)):
-            for source in pending:
-                metadata = inspect(source)
+            inspected = parallel_map(inspect, pending)
+            for source, metadata in zip(pending, inspected):
                 self.metadata[source] = metadata
                 edges = {}
                 for reference in metadata["dependencies"]:
@@ -204,15 +264,21 @@ class Bundle:
         self.trees[mkv_root / "share/locale"] = Path("share/locale")
 
     def sources(self):
-        sources = {str(source): {"sha256": sha256(source)} for source in self.mapping}
+        hash_cache = {}
+        notice_paths = [path for root in self.formulas for path in self.notice_files(root)]
+        single_files = list(self.mapping) + notice_paths + [Path(__file__), REPO / "docs/macos-third-party.txt"]
+        unique_files = list(dict.fromkeys(path.resolve() for path in single_files))
+        for path, digest in zip(unique_files, parallel_map(sha256, unique_files)):
+            hash_cache[path] = digest
+        self.source_hashes = {source: hash_cache[source.resolve()] for source in self.mapping}
+        sources = {str(source): {"sha256": self.source_hashes[source]} for source in self.mapping}
         for source in self.trees:
-            sources[str(source)] = inventory(source)
-        for root in self.formulas:
-            for path in self.notice_files(root):
-                sources[str(path)] = {"sha256": sha256(path)}
-        sources["bundler"] = sha256(Path(__file__))
-        sources["notices"] = inventory(REPO / "docs/licenses/macos")
-        sources["third-party-notice"] = sha256(REPO / "docs/macos-third-party.txt")
+            sources[str(source)] = inventory(source, hash_cache=hash_cache)
+        for path in notice_paths:
+            sources[str(path)] = {"sha256": hash_cache[path.resolve()]}
+        sources["bundler"] = hash_cache[Path(__file__).resolve()]
+        sources["notices"] = inventory(REPO / "docs/licenses/macos", hash_cache=hash_cache)
+        sources["third-party-notice"] = hash_cache[(REPO / "docs/macos-third-party.txt").resolve()]
         sources["vlc-version"] = self.vlc_version
         return sources
 
@@ -240,8 +306,9 @@ class Bundle:
         for path in sorted(output.rglob("_CodeSignature"), reverse=True):
             if path.is_dir():
                 shutil.rmtree(path)
-        records = []
-        for source, destination in sorted(self.mapping.items()):
+
+        def relocate(item):
+            source, destination = item
             target = output / destination
             target.chmod(target.stat().st_mode | 0o200)
             metadata = self.metadata[source]
@@ -256,11 +323,14 @@ class Bundle:
                 relocated = "@loader_path/" + os.path.relpath(output / self.mapping[dependency], target.parent)
                 arguments += ["-change", reference, relocated]
             # All non-system dependencies are now loader-relative; remove build-machine search paths.
-            for rpath in set(metadata["rpaths"]):
+            for rpath in dict.fromkeys(metadata["rpaths"]):
                 arguments += ["-delete_rpath", rpath]
             if arguments:
                 run("/usr/bin/install_name_tool", *arguments, target)
-            records.append({"path": str(destination), "source": str(source), "source_sha256": sha256(source), **metadata})
+            source_hash = self.source_hashes.get(source) or sha256(source)
+            return {"path": str(destination), "source": str(source), "source_sha256": source_hash, **metadata}
+
+        records = parallel_map(relocate, sorted(self.mapping.items()))
         manifest = {
             "architecture": "arm64", "minimum_macos": "15.0", "cache_key": fingerprint,
             "vlc": {"version": self.vlc_version, "source": str(self.vlc_app), "upstream": "https://download.videolan.org/pub/videolan/vlc/" + self.vlc_version + "/"},
@@ -270,22 +340,50 @@ class Bundle:
             "redistribution": "Local build only. Collected notices and source URLs are not a complete corresponding-source distribution. See Licenses/READ ME.txt.",
         }
         sign(output)
-        for name in TOOLS:
-            manifest["tools"][name] = run(output / "bin" / name, "-version" if name.startswith("ff") else "--version").splitlines()[0]
+        tool_versions = parallel_map(
+            lambda name: run(output / "bin" / name, "-version" if name.startswith("ff") else "--version").splitlines()[0],
+            TOOLS,
+        )
+        for name, version in zip(TOOLS, tool_versions):
+            manifest["tools"][name] = version
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         audit(output)
 
 
-def audit(root):
+def thin_file(path):
+    thin = path.with_name(path.name + ".arm64")
+    run("/usr/bin/lipo", path, "-thin", "arm64", "-output", thin)
+    thin.replace(path)
+
+
+def thin_binaries(root, exclude_subdirs=(), reinspect_thinned=False):
+    root = root.resolve()
+    binaries = native_files(root, exclude_subdirs)
+    inspected = dict(zip(binaries, parallel_map(inspect, binaries)))
+    to_thin = [path for path in binaries if inspected[path]["architectures"] != ["arm64"]]
+    if to_thin:
+        parallel_map(thin_file, to_thin)
+        if reinspect_thinned:
+            for path, metadata in zip(to_thin, parallel_map(inspect, to_thin)):
+                inspected[path] = metadata
+    return inspected
+
+
+def audit(root, exclude_subdirs=(), inspected=None):
     """Fail closed on external references, wrong architecture/OS, or escaping symlinks."""
     root = root.resolve()
-    for path in root.rglob("*"):
+    for path in walk_paths(root, exclude_subdirs):
         if path.is_symlink() and (not path.exists() or not path.resolve().is_relative_to(root)):
             raise RuntimeError(f"Broken or escaping symlink: {path}")
-    binaries = native_files(root)
+    binaries = native_files(root, exclude_subdirs)
+    metadata_by_path = dict(inspected) if inspected is not None else {}
+    missing = [path for path in binaries if path not in metadata_by_path]
+    if missing:
+        for path, metadata in zip(missing, parallel_map(inspect, missing)):
+            metadata_by_path[path] = metadata
     executable = root / "Contents/MacOS/HomeVideoLibrary" if root.suffix == ".app" else root / "bin/ffmpeg"
     for path in binaries:
-        metadata = inspect(path)
+        metadata = metadata_by_path[path]
         if metadata["architectures"] != ["arm64"]:
             raise RuntimeError(f"Bundle must contain arm64 only: {path}: {metadata['architectures']}")
         for rpath in metadata["rpaths"]:
@@ -306,24 +404,53 @@ def audit(root):
     print(f"Audited {len(binaries)} native files: arm64, macOS <= 15.0, no external non-system dependencies.", flush=True)
 
 
-def sign(root):
-    # Sign leaves first. Do not rely on --deep to discover nested executable helpers in Resources.
-    for path in native_files(root):
-        # Signing a bundle's main executable implicitly signs the whole enclosing bundle.
-        # Defer it until its nested libraries/frameworks have been signed.
-        if path.parent.name == "MacOS" and (path.parent.parent / "Info.plist").is_file():
-            with (path.parent.parent / "Info.plist").open("rb") as stream:
+def is_bundle_executable(path):
+    # Standard app/xpc/bundle layout: Contents/MacOS/<exe> with Contents/Info.plist.
+    # Versioned framework layout: Versions/A/<exe> with Versions/A/Resources/Info.plist.
+    # Flat bundle layout: <bundle>/<exe> with <bundle>/Info.plist.
+    candidates = []
+    if path.parent.name == "MacOS":
+        candidates.append(path.parent.parent / "Info.plist")
+    candidates.append(path.parent / "Resources" / "Info.plist")
+    candidates.append(path.parent / "Info.plist")
+    for plist in candidates:
+        if plist.is_file():
+            with plist.open("rb") as stream:
                 if plistlib.load(stream).get("CFBundleExecutable") == path.name:
-                    continue
-        run("/usr/bin/codesign", "--force", "--sign", "-", path)
-    containers = [path for path in root.rglob("*") if path.is_dir() and not path.is_symlink() and path.suffix in {".framework", ".app", ".xpc", ".bundle"}]
+                    return True
+    return False
+
+
+def bundle_executable(bundle_dir):
+    plist = bundle_dir / "Contents/Info.plist"
+    if plist.is_file():
+        with plist.open("rb") as stream:
+            name = plistlib.load(stream).get("CFBundleExecutable")
+        if name:
+            return bundle_dir / "Contents/MacOS" / name
+    return None
+
+
+def sign(root, exclude_subdirs=(), skip_outer_app_sign=False):
+    root = root.resolve()
+    binaries = native_files(root, exclude_subdirs)
+    # Sign leaves first. Do not rely on --deep to discover nested executable helpers in Resources.
+    # Signing a bundle's main executable implicitly signs the whole enclosing bundle,
+    # so defer it until its nested libraries/frameworks have been signed.
+    leaves = [path for path in binaries if not is_bundle_executable(path)]
+    parallel_map(lambda path: run("/usr/bin/codesign", "--force", "--sign", "-", path), leaves)
+    containers = [
+        path for path in walk_paths(root, exclude_subdirs)
+        if path.is_dir() and not path.is_symlink() and path.suffix in {".framework", ".app", ".xpc", ".bundle"}
+    ]
     for container in sorted(containers, key=lambda path: len(path.parts), reverse=True):
         run("/usr/bin/codesign", "--force", "--sign", "-", container)
-    if root.suffix == ".app":
+    if root.suffix == ".app" and not skip_outer_app_sign:
         run("/usr/bin/codesign", "--force", "--deep", "--sign", "-", root)
-    for path in native_files(root):
-        run("/usr/bin/codesign", "--verify", "--strict", path)
-    if root.suffix == ".app":
+    root_exe = bundle_executable(root) if (root.suffix == ".app" and skip_outer_app_sign) else None
+    verify_targets = [path for path in binaries if path != root_exe]
+    parallel_map(lambda path: run("/usr/bin/codesign", "--verify", "--strict", path), verify_targets)
+    if root.suffix == ".app" and not skip_outer_app_sign:
         run("/usr/bin/codesign", "--verify", "--deep", "--strict", root)
 
 
@@ -336,20 +463,19 @@ def main():
     parser.add_argument("--audit", action="store_true")
     parser.add_argument("--sign", action="store_true")
     parser.add_argument("--thin", action="store_true", help="Thin universal NuGet natives in the assembled app before auditing/signing")
+    parser.add_argument("--exclude-subdir", action="append", default=[], help="Relative subdirectory under destination to skip during --thin/--audit/--sign")
+    parser.add_argument("--skip-app-sign", action="store_true", help="Skip outer .app bundle signing/verification when a downstream packager (e.g. vpk) will re-seal the .app")
     args = parser.parse_args()
     if sys.platform != "darwin":
         raise RuntimeError("Build and audit macOS bundles on macOS")
     if args.audit or args.sign or args.thin:
+        inspected = None
         if args.thin:
-            for path in native_files(args.destination):
-                if inspect(path)["architectures"] != ["arm64"]:
-                    thin = path.with_name(path.name + ".arm64")
-                    run("/usr/bin/lipo", path, "-thin", "arm64", "-output", thin)
-                    thin.replace(path)
+            inspected = thin_binaries(args.destination, exclude_subdirs=args.exclude_subdir, reinspect_thinned=args.audit)
         if args.audit:
-            audit(args.destination)
+            audit(args.destination, exclude_subdirs=args.exclude_subdir, inspected=inspected)
         if args.sign:
-            sign(args.destination)
+            sign(args.destination, exclude_subdirs=args.exclude_subdir, skip_outer_app_sign=args.skip_app_sign)
         return
     if args.destination.exists():
         raise RuntimeError(f"Destination already exists: {args.destination}")

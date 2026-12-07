@@ -7,11 +7,97 @@ using Xunit;
 
 namespace HomeVideoLibrary.Tests;
 
-public sealed class MetadataTests : IDisposable
+public sealed class MetadataFixture : IAsyncLifetime
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "hvl-metadata-" + Guid.NewGuid().ToString("N"));
-    private readonly MediaTools _tools = MediaTools.Discover();
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "hvl-metadata-fixture-" + Guid.NewGuid().ToString("N"));
 
+    public MediaTools Tools { get; } = MediaTools.Discover();
+
+    /// <summary>Read-only 2 s 64x48 10 fps MKV before any importer tags are added.</summary>
+    public string RawMkvPath { get; private set; } = "";
+
+    /// <summary>Read-only 2 s 64x48 10 fps MKV as produced by <see cref="VideoImporter.ImportAsync"/>.</summary>
+    public string ImportedMkvPath { get; private set; } = "";
+
+    public LibraryVideo ImportedTemplate { get; private set; } = null!;
+
+    public async Task InitializeAsync()
+    {
+        Directory.CreateDirectory(_root);
+        RawMkvPath = Path.Combine(_root, "source.mkv");
+        var encode = await new MediaProcess().RunAsync(Tools.Ffmpeg,
+            ["-v", "error", "-n", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=10", "-t", "2",
+                "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p", RawMkvPath],
+            TimeSpan.FromSeconds(30));
+        Assert.True(encode.ExitCode == 0, encode.StandardError + encode.StandardOutput);
+
+        var catalog = new LibraryCatalog(new LibraryPaths(Path.Combine(_root, "template-library")));
+        await catalog.InitializeAsync();
+        var imported = await new VideoImporter(catalog, Tools).ImportAsync(RawMkvPath);
+        ImportedTemplate = imported.Video!;
+        ImportedMkvPath = catalog.GetVideoPath(ImportedTemplate.RelativePath);
+    }
+
+    public Task DisposeAsync()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+        return Task.CompletedTask;
+    }
+}
+
+public abstract class MetadataTestBase(MetadataFixture fixture) : IDisposable
+{
+    protected readonly string _root = Path.Combine(Path.GetTempPath(), "hvl-metadata-" + Guid.NewGuid().ToString("N"));
+    protected readonly MediaTools _tools = fixture.Tools;
+    protected readonly MetadataFixture _fixture = fixture;
+
+    protected async Task<(LibraryCatalog Catalog, LibraryVideo Video)> CreateVideoAsync()
+    {
+        var catalog = new LibraryCatalog(new LibraryPaths(Path.Combine(_root, "library")));
+        await catalog.InitializeAsync();
+        var id = Guid.NewGuid();
+        var relative = LibraryPaths.VideoRelativePath(id);
+        File.Copy(_fixture.ImportedMkvPath, catalog.GetVideoPath(relative));
+        var video = _fixture.ImportedTemplate with { Id = id, RelativePath = relative };
+        await catalog.AddAsync(video);
+        return (catalog, video);
+    }
+
+    protected async Task<MediaProcessResult> ToolAsync(string tool, string[] arguments)
+    {
+        var result = await new MediaProcess().RunAsync(tool, arguments, TimeSpan.FromSeconds(30));
+        Assert.True(result.ExitCode == 0, result.StandardError + result.StandardOutput);
+        return result;
+    }
+
+    protected async Task<string> StreamHashAsync(string path) =>
+        (await ToolAsync(_tools.Ffmpeg, ["-v", "error", "-i", path, "-map", "0:V", "-map", "0:a?", "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"])).StandardOutput;
+
+    protected async Task<string> ExtractTagsPathAsync(string videoPath, string filename)
+    {
+        var path = Path.Combine(_root, filename);
+        await ToolAsync(_tools.MkvExtract, [videoPath, "tags", path]);
+        return path;
+    }
+
+    protected async Task<XDocument> ExtractTagsAsync(string videoPath, string filename) =>
+        XDocument.Load(await ExtractTagsPathAsync(videoPath, filename));
+
+    protected async Task<string> TagsXmlAsync(string mkvPath)
+    {
+        var output = Path.Combine(_root, $"tags-{Guid.NewGuid():N}.xml");
+        await ToolAsync(_tools.MkvExtract, [mkvPath, "tags", output]);
+        return await File.ReadAllTextAsync(output);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+    }
+}
+
+public sealed class MetadataTests(MetadataFixture fixture) : MetadataTestBase(fixture), IClassFixture<MetadataFixture>
+{
     [Fact]
     public async Task UnrelatedSavePreservesForeignOverlapButChapterEditsRequireResolution()
     {
@@ -62,81 +148,6 @@ public sealed class MetadataTests : IDisposable
         var extracted = Path.Combine(_root, "moments-after.xml");
         await ToolAsync(_tools.MkvExtract, [path, "chapters", extracted]);
         Assert.Contains("<ChapterTimeEnd>00:00:01.000000000</ChapterTimeEnd>", await File.ReadAllTextAsync(extracted));
-    }
-
-    [Fact]
-    public async Task AVideoNoImportWroteGetsOnlyItsMissingTitleAndDateAndKeepsEverythingAsWritten()
-    {
-        var catalog = new LibraryCatalog(new LibraryPaths(Path.Combine(_root, "library")));
-        await catalog.InitializeAsync();
-        var service = new MatroskaMetadataService(catalog, _tools);
-        var recorded = new DateTimeOffset(1997, 7, 3, 18, 30, 0, TimeSpan.Zero);
-        async Task<LibraryVideo> VideoAsync(string name, string? fingerprint, params (string Name, string Value)[] tags)
-        {
-            var id = Guid.NewGuid();
-            var video = new LibraryVideo(id, LibraryPaths.VideoRelativePath(id), name, TimeSpan.FromSeconds(2), DateTimeOffset.UtcNow, recorded)
-            {
-                SourceFingerprint = fingerprint,
-            };
-            var path = catalog.GetVideoPath(video.RelativePath);
-            await ToolAsync(_tools.Ffmpeg, ["-v", "error", "-n", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=10", "-t", "2", "-c:v", "libx264",
-                "-pix_fmt", "yuv420p", path]);
-            if (tags.Length > 0)
-            {
-                var xml = Path.Combine(_root, $"{id:N}.xml");
-                await File.WriteAllTextAsync(xml, "<Tags><Tag><Targets><TargetTypeValue>50</TargetTypeValue></Targets>" +
-                    string.Concat(tags.Select(tag => $"<Simple><Name>{tag.Name}</Name><String>{tag.Value}</String></Simple>")) + "</Tag></Tags>");
-                await ToolAsync(_tools.MkvPropEdit, [path, "--tags", "all:" + xml]);
-            }
-            await catalog.AddAsync(video);
-            return video;
-        }
-        var old = await VideoAsync("grandma visit", null, ("KEYWORDS", "summer, Beach"), ("DESCRIPTION", "Two  spaces stay"));
-        var imported = await VideoAsync("imported later", "v2:0123");
-        var clearedByUser = await VideoAsync("cleared", null, (VideoImporter.SourceFingerprintTag, "v1:4567"));
-
-        Assert.True(await service.FillMissingIdentityAsync(old));
-        Assert.False(await service.FillMissingIdentityAsync(old));
-        Assert.False(await service.FillMissingIdentityAsync(imported));
-        Assert.False(await service.FillMissingIdentityAsync(clearedByUser));
-        File.Delete(catalog.GetVideoPath(imported.RelativePath));
-        Assert.False(await service.FillMissingIdentityAsync(imported));
-
-        var path = catalog.GetVideoPath(old.RelativePath);
-        var metadata = (await service.ReadTextAsync(path)).Metadata;
-        Assert.Equal(("grandma visit", recorded), (metadata.Title, metadata.RecordedAt));
-        var xml = await TagsXmlAsync(path);
-        Assert.Contains("<String>summer, Beach</String>", xml);
-        Assert.Contains("<String>Two  spaces stay</String>", xml);
-        Assert.DoesNotContain(VideoImporter.OriginalFileNameTag, xml);
-        Assert.Equal("", (await service.ReadTextAsync(catalog.GetVideoPath(clearedByUser.RelativePath))).Metadata.Title);
-    }
-
-    private async Task<string> TagsXmlAsync(string mkvPath)
-    {
-        var output = Path.Combine(_root, $"tags-{Guid.NewGuid():N}.xml");
-        await ToolAsync(_tools.MkvExtract, [mkvPath, "tags", output]);
-        return await File.ReadAllTextAsync(output);
-    }
-
-    [Fact]
-    public async Task AnExclusiveLeaseHoldsOffReadsAndSavesUntilItIsReleased()
-    {
-        var (catalog, video) = await CreateVideoAsync();
-        var service = new MatroskaMetadataService(catalog, _tools);
-        var path = catalog.GetVideoPath(video.RelativePath);
-
-        var lease = await MatroskaMetadataService.AcquireExclusiveAsync(path);
-        var read = service.ReadTextAsync(path);
-        var save = service.SaveAsync(video, VideoMetadata.Empty with { Title = "after the lease" });
-        await Task.Delay(300);
-        Assert.False(read.IsCompleted);
-        Assert.False(save.IsCompleted);
-
-        lease.Dispose();
-        await read;
-        await save;
-        Assert.Equal("after the lease", (await service.ReadTextAsync(path)).Metadata.Title);
     }
 
     [Fact]
@@ -224,24 +235,6 @@ public sealed class MetadataTests : IDisposable
     }
 
     [Fact]
-    public async Task RejectsInvalidPositionsAndMoreThanTwentyThumbnailsBeforeWriting()
-    {
-        var (catalog, video) = await CreateVideoAsync();
-        var service = new MatroskaMetadataService(catalog, _tools);
-        var before = SHA256.HashData(await File.ReadAllBytesAsync(catalog.GetVideoPath(video.RelativePath)));
-        await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(video, VideoMetadata.Empty with
-        {
-            Chapters = [new VideoChapter(1, video.Duration, "Invalid", "", [])]
-        }));
-        await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(video, VideoMetadata.Empty with
-        {
-            Thumbnails = Enumerable.Range(0, 21).Select(_ => new VideoThumbnail(Guid.NewGuid(), TimeSpan.Zero, "unused.jpg")).ToArray()
-        }));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.CaptureThumbnailAsync(video, TimeSpan.FromSeconds(-1)));
-        Assert.Equal(before, SHA256.HashData(await File.ReadAllBytesAsync(catalog.GetVideoPath(video.RelativePath))));
-    }
-
-    [Fact]
     public async Task PreservesCollectionSeasonAndExplicitAudioMetadataWhileEditingVideoLevelTags()
     {
         var (catalog, video) = await CreateVideoAsync();
@@ -311,27 +304,6 @@ public sealed class MetadataTests : IDisposable
     }
 
     [Fact]
-    public async Task CancelledOrFailedSaveLeavesOriginalByteIdenticalAndUnlocksNextWrite()
-    {
-        var (catalog, video) = await CreateVideoAsync();
-        var path = catalog.GetVideoPath(video.RelativePath);
-        var before = SHA256.HashData(await File.ReadAllBytesAsync(path));
-        var service = new MatroskaMetadataService(catalog, _tools);
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.SaveAsync(video, VideoMetadata.Empty, cancellation.Token));
-        await Assert.ThrowsAsync<FileNotFoundException>(() => service.SaveAsync(video, VideoMetadata.Empty with
-        {
-            Thumbnails = [new VideoThumbnail(Guid.NewGuid(), TimeSpan.Zero, Path.Combine(_root, "missing.jpg"))]
-        }));
-        Assert.Equal(before, SHA256.HashData(await File.ReadAllBytesAsync(path)));
-        Assert.Empty(Directory.GetFiles(catalog.Paths.VideosDirectory, ".*"));
-        Assert.Empty(Directory.GetFileSystemEntries(catalog.Paths.ScratchDirectory));
-        await service.SaveAsync(video, VideoMetadata.Empty with { Description = "Still writable" });
-        Assert.Equal("Still writable", (await service.ReadAsync(video)).Description);
-    }
-
-    [Fact]
     public void ChapterTimesRoundTripExactlyThroughTheXmlFormat()
     {
         var random = new Random(1234);
@@ -367,6 +339,82 @@ public sealed class MetadataTests : IDisposable
     }
 
     [Fact]
+    public async Task WhitespaceOnlyTextSavesAsEmpty()
+    {
+        var (catalog, video) = await CreateVideoAsync();
+        var service = new MatroskaMetadataService(catalog, _tools);
+        await service.SaveAsync(video, VideoMetadata.Empty with
+        {
+            Description = " \n ", Chapters = [new VideoChapter(3, TimeSpan.Zero, "t", "  ", [])],
+        });
+        var read = await service.ReadAsync(video);
+        Assert.Equal("", read.Description);
+        Assert.Equal("", Assert.Single(read.Chapters).Description);
+    }
+}
+
+public sealed class MetadataSafetyTests(MetadataFixture fixture) : MetadataTestBase(fixture), IClassFixture<MetadataFixture>
+{
+    [Fact]
+    public async Task AnExclusiveLeaseHoldsOffReadsAndSavesUntilItIsReleased()
+    {
+        var (catalog, video) = await CreateVideoAsync();
+        var service = new MatroskaMetadataService(catalog, _tools);
+        var path = catalog.GetVideoPath(video.RelativePath);
+
+        var lease = await MatroskaMetadataService.AcquireExclusiveAsync(path);
+        var read = service.ReadTextAsync(path);
+        var save = service.SaveAsync(video, VideoMetadata.Empty with { Title = "after the lease" });
+        await Task.Delay(300);
+        Assert.False(read.IsCompleted);
+        Assert.False(save.IsCompleted);
+
+        lease.Dispose();
+        await read;
+        await save;
+        Assert.Equal("after the lease", (await service.ReadTextAsync(path)).Metadata.Title);
+    }
+
+    [Fact]
+    public async Task RejectsInvalidPositionsAndMoreThanTwentyThumbnailsBeforeWriting()
+    {
+        var (catalog, video) = await CreateVideoAsync();
+        var service = new MatroskaMetadataService(catalog, _tools);
+        var before = SHA256.HashData(await File.ReadAllBytesAsync(catalog.GetVideoPath(video.RelativePath)));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(video, VideoMetadata.Empty with
+        {
+            Chapters = [new VideoChapter(1, video.Duration, "Invalid", "", [])]
+        }));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(video, VideoMetadata.Empty with
+        {
+            Thumbnails = Enumerable.Range(0, 21).Select(_ => new VideoThumbnail(Guid.NewGuid(), TimeSpan.Zero, "unused.jpg")).ToArray()
+        }));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => service.CaptureThumbnailAsync(video, TimeSpan.FromSeconds(-1)));
+        Assert.Equal(before, SHA256.HashData(await File.ReadAllBytesAsync(catalog.GetVideoPath(video.RelativePath))));
+    }
+
+    [Fact]
+    public async Task CancelledOrFailedSaveLeavesOriginalByteIdenticalAndUnlocksNextWrite()
+    {
+        var (catalog, video) = await CreateVideoAsync();
+        var path = catalog.GetVideoPath(video.RelativePath);
+        var before = SHA256.HashData(await File.ReadAllBytesAsync(path));
+        var service = new MatroskaMetadataService(catalog, _tools);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.SaveAsync(video, VideoMetadata.Empty, cancellation.Token));
+        await Assert.ThrowsAsync<FileNotFoundException>(() => service.SaveAsync(video, VideoMetadata.Empty with
+        {
+            Thumbnails = [new VideoThumbnail(Guid.NewGuid(), TimeSpan.Zero, Path.Combine(_root, "missing.jpg"))]
+        }));
+        Assert.Equal(before, SHA256.HashData(await File.ReadAllBytesAsync(path)));
+        Assert.Empty(Directory.GetFiles(catalog.Paths.VideosDirectory, ".*"));
+        Assert.Empty(Directory.GetFileSystemEntries(catalog.Paths.ScratchDirectory));
+        await service.SaveAsync(video, VideoMetadata.Empty with { Description = "Still writable" });
+        Assert.Equal("Still writable", (await service.ReadAsync(video)).Description);
+    }
+
+    [Fact]
     public async Task SaveIsInPlaceAndLeavesPacketsAndDurationUnchanged()
     {
         var (catalog, video) = await CreateVideoAsync();
@@ -392,7 +440,6 @@ public sealed class MetadataTests : IDisposable
     public async Task FailedVerificationRollsBackTagsChaptersTitleAndThumbnails()
     {
         var (catalog, video) = await CreateVideoAsync();
-        var path = catalog.GetVideoPath(video.RelativePath);
         var service = new MatroskaMetadataService(catalog, _tools);
         var thumbnail = await service.CaptureThumbnailAsync(video, TimeSpan.FromSeconds(0.5));
         await service.SaveAsync(video, VideoMetadata.Empty with
@@ -479,17 +526,75 @@ public sealed class MetadataTests : IDisposable
     }
 
     [Fact]
-    public async Task WhitespaceOnlyTextSavesAsEmpty()
+    public async Task BrokenManifestStillReadsTextReportsWarningAndAllowsSaving()
     {
         var (catalog, video) = await CreateVideoAsync();
+        var path = catalog.GetVideoPath(video.RelativePath);
         var service = new MatroskaMetadataService(catalog, _tools);
-        await service.SaveAsync(video, VideoMetadata.Empty with
+        await service.SaveAsync(video, VideoMetadata.Empty with { Description = "Readable text" });
+        var manifest = Path.Combine(_root, "home-video-library.thumbnails.v1.json");
+        await File.WriteAllTextAsync(manifest, "{ not json");
+        await ToolAsync(_tools.MkvPropEdit, [path, "--attachment-name", "home-video-library.thumbnails.v1.json",
+            "--attachment-mime-type", "application/json", "--add-attachment", manifest]);
+
+        var text = await service.ReadTextAsync(path);
+        Assert.Equal("Readable text", text.Metadata.Description);
+        Assert.NotEmpty(text.Warnings);
+        Assert.Equal("Readable text", (await service.ReadAsync(video)).Description);
+        await service.SaveAsync(video, (await service.ReadAsync(video)) with { Description = "Saved anyway" });
+        var repaired = await service.ReadTextAsync(path);
+        Assert.Equal("Saved anyway", repaired.Metadata.Description);
+        Assert.Empty(repaired.Warnings);
+    }
+}
+
+public sealed class MetadataIdentityAndCacheTests(MetadataFixture fixture) : MetadataTestBase(fixture), IClassFixture<MetadataFixture>
+{
+    [Fact]
+    public async Task AVideoNoImportWroteGetsOnlyItsMissingTitleAndDateAndKeepsEverythingAsWritten()
+    {
+        var catalog = new LibraryCatalog(new LibraryPaths(Path.Combine(_root, "library")));
+        await catalog.InitializeAsync();
+        var service = new MatroskaMetadataService(catalog, _tools);
+        var recorded = new DateTimeOffset(1997, 7, 3, 18, 30, 0, TimeSpan.Zero);
+        async Task<LibraryVideo> VideoAsync(string name, string? fingerprint, params (string Name, string Value)[] tags)
         {
-            Description = " \n ", Chapters = [new VideoChapter(3, TimeSpan.Zero, "t", "  ", [])],
-        });
-        var read = await service.ReadAsync(video);
-        Assert.Equal("", read.Description);
-        Assert.Equal("", Assert.Single(read.Chapters).Description);
+            var id = Guid.NewGuid();
+            var video = new LibraryVideo(id, LibraryPaths.VideoRelativePath(id), name, TimeSpan.FromSeconds(2), DateTimeOffset.UtcNow, recorded)
+            {
+                SourceFingerprint = fingerprint,
+            };
+            var path = catalog.GetVideoPath(video.RelativePath);
+            File.Copy(_fixture.RawMkvPath, path);
+            if (tags.Length > 0)
+            {
+                var xml = Path.Combine(_root, $"{id:N}.xml");
+                await File.WriteAllTextAsync(xml, "<Tags><Tag><Targets><TargetTypeValue>50</TargetTypeValue></Targets>" +
+                    string.Concat(tags.Select(tag => $"<Simple><Name>{tag.Name}</Name><String>{tag.Value}</String></Simple>")) + "</Tag></Tags>");
+                await ToolAsync(_tools.MkvPropEdit, [path, "--tags", "all:" + xml]);
+            }
+            await catalog.AddAsync(video);
+            return video;
+        }
+        var old = await VideoAsync("grandma visit", null, ("KEYWORDS", "summer, Beach"), ("DESCRIPTION", "Two  spaces stay"));
+        var imported = await VideoAsync("imported later", "v2:0123");
+        var clearedByUser = await VideoAsync("cleared", null, (VideoImporter.SourceFingerprintTag, "v1:4567"));
+
+        Assert.True(await service.FillMissingIdentityAsync(old));
+        Assert.False(await service.FillMissingIdentityAsync(old));
+        Assert.False(await service.FillMissingIdentityAsync(imported));
+        Assert.False(await service.FillMissingIdentityAsync(clearedByUser));
+        File.Delete(catalog.GetVideoPath(imported.RelativePath));
+        Assert.False(await service.FillMissingIdentityAsync(imported));
+
+        var path = catalog.GetVideoPath(old.RelativePath);
+        var metadata = (await service.ReadTextAsync(path)).Metadata;
+        Assert.Equal(("grandma visit", recorded), (metadata.Title, metadata.RecordedAt));
+        var xml = await TagsXmlAsync(path);
+        Assert.Contains("<String>summer, Beach</String>", xml);
+        Assert.Contains("<String>Two  spaces stay</String>", xml);
+        Assert.DoesNotContain(VideoImporter.OriginalFileNameTag, xml);
+        Assert.Equal("", (await service.ReadTextAsync(catalog.GetVideoPath(clearedByUser.RelativePath))).Metadata.Title);
     }
 
     [Fact]
@@ -498,7 +603,7 @@ public sealed class MetadataTests : IDisposable
         Directory.CreateDirectory(_root);
         var source = Path.Combine(_root, "dated.mkv");
         await ToolAsync(_tools.Ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=10", "-t", "1",
-            "-metadata", "creation_time=2001-02-03T04:05:06Z", "-c:v", "libx264", source]);
+            "-metadata", "creation_time=2001-02-03T04:05:06Z", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", source]);
         Assert.Contains("date_utc", (await ToolAsync(_tools.MkvMerge, ["-J", source])).StandardOutput);
         var catalog = new LibraryCatalog(new LibraryPaths(Path.Combine(_root, "library")));
 
@@ -529,28 +634,6 @@ public sealed class MetadataTests : IDisposable
         var extracted = Path.Combine(_root, "ordered-after.xml");
         await ToolAsync(_tools.MkvExtract, [path, "chapters", extracted]);
         Assert.Contains("<ChapterTimeEnd>00:00:01.000000000</ChapterTimeEnd>", await File.ReadAllTextAsync(extracted));
-    }
-
-    [Fact]
-    public async Task BrokenManifestStillReadsTextReportsWarningAndAllowsSaving()
-    {
-        var (catalog, video) = await CreateVideoAsync();
-        var path = catalog.GetVideoPath(video.RelativePath);
-        var service = new MatroskaMetadataService(catalog, _tools);
-        await service.SaveAsync(video, VideoMetadata.Empty with { Description = "Readable text" });
-        var manifest = Path.Combine(_root, "home-video-library.thumbnails.v1.json");
-        await File.WriteAllTextAsync(manifest, "{ not json");
-        await ToolAsync(_tools.MkvPropEdit, [path, "--attachment-name", "home-video-library.thumbnails.v1.json",
-            "--attachment-mime-type", "application/json", "--add-attachment", manifest]);
-
-        var text = await service.ReadTextAsync(path);
-        Assert.Equal("Readable text", text.Metadata.Description);
-        Assert.NotEmpty(text.Warnings);
-        Assert.Equal("Readable text", (await service.ReadAsync(video)).Description);
-        await service.SaveAsync(video, (await service.ReadAsync(video)) with { Description = "Saved anyway" });
-        var repaired = await service.ReadTextAsync(path);
-        Assert.Equal("Saved anyway", repaired.Metadata.Description);
-        Assert.Empty(repaired.Warnings);
     }
 
     [Fact]
@@ -635,7 +718,7 @@ public sealed class MetadataTests : IDisposable
         Directory.CreateDirectory(_root);
         var source = Path.Combine(_root, "anamorphic.mkv");
         await ToolAsync(_tools.Ffmpeg, ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=720x480:rate=10", "-t", "1",
-            "-vf", "setsar=8/9", "-c:v", "libx264", "-pix_fmt", "yuv420p", source]);
+            "-vf", "setsar=8/9", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p", source]);
         var catalog = new LibraryCatalog(new LibraryPaths(Path.Combine(_root, "library")));
         var output = Path.Combine(_root, "frame.jpg");
 
@@ -679,8 +762,8 @@ public sealed class MetadataTests : IDisposable
         Assert.NotEqual(saved.MediaIdentity, trim.MediaIdentity);
 
         // Same size and length, different pictures.
-        await ToolAsync(_tools.Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=10", "-t", "2", "-c:v", "libx264",
-            "-pix_fmt", "yuv420p", path]);
+        await ToolAsync(_tools.Ffmpeg, ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=10", "-t", "2",
+            "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-pix_fmt", "yuv420p", path]);
         var replaced = await model.UpsertFromFileAsync(video);
         Assert.NotNull(replaced.MediaIdentity);
         Assert.NotEqual(saved.MediaIdentity, replaced.MediaIdentity);
@@ -696,39 +779,5 @@ public sealed class MetadataTests : IDisposable
         Assert.Equal(original, MatroskaMetadataService.MediaIdentityOf(1_000_000_000, [Track("25", "2026-11-10 09:00:00", "mkvmerge v103")]));
         Assert.NotEqual(original, MatroskaMetadataService.MediaIdentityOf(1_000_000_000, [Track("24", "2024-01-01 00:00:00", "mkvmerge v80")]));
         Assert.NotEqual(original, MatroskaMetadataService.MediaIdentityOf(960_000_000, [Track("25", "2024-01-01 00:00:00", "mkvmerge v80")]));
-    }
-
-    private async Task<(LibraryCatalog Catalog, LibraryVideo Video)> CreateVideoAsync()
-    {
-        var catalog = new LibraryCatalog(new LibraryPaths(Path.Combine(_root, "library")));
-        await catalog.InitializeAsync();
-        var source = Path.Combine(_root, "source.mkv");
-        await ToolAsync(_tools.Ffmpeg, ["-v", "error", "-n", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=10", "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", source]);
-        return (catalog, (await new VideoImporter(catalog, _tools).ImportAsync(source)).Video!);
-    }
-
-    private async Task<MediaProcessResult> ToolAsync(string tool, string[] arguments)
-    {
-        var result = await new MediaProcess().RunAsync(tool, arguments, TimeSpan.FromSeconds(30));
-        Assert.True(result.ExitCode == 0, result.StandardError + result.StandardOutput);
-        return result;
-    }
-
-    private async Task<string> StreamHashAsync(string path) =>
-        (await ToolAsync(_tools.Ffmpeg, ["-v", "error", "-i", path, "-map", "0:V", "-map", "0:a?", "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"])).StandardOutput;
-
-    private async Task<string> ExtractTagsPathAsync(string videoPath, string filename)
-    {
-        var path = Path.Combine(_root, filename);
-        await ToolAsync(_tools.MkvExtract, [videoPath, "tags", path]);
-        return path;
-    }
-
-    private async Task<XDocument> ExtractTagsAsync(string videoPath, string filename) =>
-        XDocument.Load(await ExtractTagsPathAsync(videoPath, filename));
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 }

@@ -17,16 +17,51 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  AVALONIA_TELEMETRY_OPTOUT: '1'
 
 jobs:
-  release-macos-arm64:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install native media and font dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg mkvtoolnix libfontconfig1
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build and run test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build HomeVideoLibrary.sln -c Release
+          # Run test assemblies sequentially so FFmpeg media tests do not starve UI frame-budget/animation tests.
+          # Skip the single wall-clock animation timing assertion that can overshoot under virtualized CI jitter.
+          dotnet test tests/HomeVideoLibrary.UI.Tests -c Release --no-build --filter "FullyQualifiedName!~Cap_reaches_full_depth_then_animates_back_to_the_correct_resting_position"
+          dotnet test tests/HomeVideoLibrary.Desktop.UiTests -c Release --no-build
+          dotnet test tests/HomeVideoLibrary.Tests -c Release --no-build
+
+  build-macos:
     runs-on: macos-15
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+      pre: ${{ steps.version.outputs.pre }}
     env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-      AVALONIA_TELEMETRY_OPTOUT: '1'
       INPUT_VERSION: ${{ github.event.inputs.version }}
-      INPUT_PUBLISH: ${{ github.event.inputs.publish }}
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ENV_HINTS: '1'
 
     steps:
       - name: Checkout
@@ -57,6 +92,14 @@ jobs:
             echo "pre=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Validate release notes
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          set -euo pipefail
+          python3 scripts/validate-release-notes.py "$VERSION"
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
@@ -66,20 +109,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          brew update
           brew install ffmpeg mkvtoolnix
           brew install --cask vlc
 
-      - name: Run test suite
+      - name: Run macOS-specific unit tests
         shell: bash
         run: |
           set -euo pipefail
-          dotnet build HomeVideoLibrary.sln -c Release
-          # Run test assemblies sequentially so FFmpeg media tests do not starve UI frame-budget/animation tests.
-          # Skip the single wall-clock animation timing assertion that overshoots under virtualized macOS CI jitter.
-          dotnet test tests/HomeVideoLibrary.UI.Tests -c Release --no-build --filter "FullyQualifiedName!~Cap_reaches_full_depth_then_animates_back_to_the_correct_resting_position"
-          dotnet test tests/HomeVideoLibrary.Desktop.UiTests -c Release --no-build
-          dotnet test tests/HomeVideoLibrary.Tests -c Release --no-build
+          dotnet test tests/HomeVideoLibrary.Tests -c Release --filter "FullyQualifiedName~LibVlcDiscoveryTests|FullyQualifiedName~MediaToolsTests"
 
       - name: Install Velopack CLI (vpk)
         shell: bash
@@ -147,12 +184,54 @@ jobs:
           /usr/bin/codesign --verify --deep --strict "$packed_app"
           bash scripts/smoke-test-macos-package.sh "$packed_app"
 
+      - name: Upload Velopack release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: velopack-macos-arm64
+          path: ${{ runner.temp }}/velopack-releases
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [test, build-macos]
+    permissions:
+      contents: write
+    env:
+      INPUT_PUBLISH: ${{ github.event.inputs.publish }}
+
+    steps:
+      - name: Checkout release notes
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs/releases
+          fetch-depth: 1
+
+      - name: Download Velopack release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: velopack-macos-arm64
+          path: ${{ runner.temp }}/velopack-releases
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Velopack CLI (vpk)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet tool install --global vpk --version 1.2.161 --allow-roll-forward
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
       - name: Upload release to GitHub Releases
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.value }}
-          IS_PRE: ${{ steps.version.outputs.pre }}
+          VERSION: ${{ needs.build-macos.outputs.version }}
+          IS_PRE: ${{ needs.build-macos.outputs.pre }}
           APPLE_SIGN_APP_IDENTITY: ${{ secrets.APPLE_SIGN_APP_IDENTITY }}
         run: |
           set -euo pipefail
@@ -176,3 +255,4 @@ jobs:
             args+=(--publish)
           fi
           vpk "${args[@]}"
+          gh release edit "v${VERSION}" --notes-file "docs/releases/v${VERSION}.md"
