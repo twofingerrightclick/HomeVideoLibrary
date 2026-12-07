@@ -15,13 +15,11 @@ Here is the workflow my dad and I used, along with the recording settings that w
 
 Search Amazon for a well-reviewed USB composite / S-Video capture device (an EasyCAP-style card or similar analog-to-USB dongle) that matches your computer's OS. If your VCR has an S-Video output, use it for video alongside the red and white RCA cables for stereo audio; otherwise standard yellow/red/white RCA works fine.
 
-Before writing any code, plug the VCR into the capture card and verify that your computer sees both the video feed and the stereo audio input.
+Spend the first few minutes just confirming your capture card works: either open a preview app that works with your card, or start by building a tiny base app with a live preview so you can verify both the video feed and stereo audio are coming in before moving on.
 
-## 2. Record directly to MKV (and why MKV beats MP4 for capture)
+## 2. Target MKV directly if you can
 
-When we built our first capture app, we wrote straight to MP4 and then let Longplay remux those files to MKV on import. If you are building a capture tool from scratch today, **target MKV directly**.
-
-Here is why MKV is the better choice for long, unattended tape captures:
+Most OS media libraries make MP4 the default, and Longplay will happily remux MP4s to MKV on import if you go that route. Still, if you are building a capture tool, **target MKV preferably**—it is worth the extra effort up front for long, unattended tape captures:
 
 - **Crash and power-loss resilience:** Standard MP4 writes its index (`moov` atom) at the very end when you click Stop. If your computer sleeps, a USB cable gets bumped, or the power flickers three hours into a four-hour tape, an unfinalized MP4 can be unreadable. MKV writes playable clusters continuously to disk, so everything captured up to the failure stays recoverable.
 - **No remux step into Longplay:** Longplay stores your library as MKVs. Capturing directly to MKV means importing is a fast copy and validation step.
