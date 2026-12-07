@@ -1,0 +1,81 @@
+---
+export const faqItems = [
+  {
+    question: 'How do I organize digitized VHS, Hi8, or MiniDV tapes on a Mac?',
+    answer:
+      'Point Longplay at a folder on your Mac or external drive and import your MP4, MOV, or MKV captures. Longplay copies and wraps them into standard MKV files without re-encoding whenever possible, leaves your original files untouched, and lets you add handwritten titles, dates, chapters, tags, and albums.',
+  },
+  {
+    question: 'Does Longplay upload my family videos to the cloud or require a subscription?',
+    answer:
+      'No. Longplay is free, open source, and runs 100% locally on your computer with no accounts, no cloud uploads, no subscriptions, and no usage telemetry.',
+  },
+  {
+    question: 'Can I store my family video library on an external hard drive or NAS?',
+    answer:
+      'Yes. Your library lives in whatever folder you choose—on your Mac, an external USB/Thunderbolt drive, or a home NAS. Everything is stored in ordinary .mkv files plus a single plain SQLite file (library.db).',
+  },
+  {
+    question: 'How is Longplay different from Plex, Jellyfin, or Apple Photos for home movies?',
+    answer:
+      'Apple Photos and Google Photos are designed around short phone clips and cloud storage plans, while Plex and Jellyfin expect theatrical movies and TV seasons. Longplay is purpose-built for long, multi-event family recordings—letting you browse tapes chronologically and mark chapters and moments while you watch.',
+  },
+  {
+    question: 'What happens to my chapters, titles, and tags if I stop using Longplay?',
+    answer:
+      'Your titles, descriptions, recording dates, chapters, moments, tags, and up to 20 chosen thumbnails are written directly inside each standard .mkv file. Albums live in plain SQLite. You can copy any video to a relative’s drive or open it in VLC, IINA, Plex, or Jellyfin with zero export step.',
+  },
+  {
+    question: 'Does Longplay work on Windows, Linux, and macOS?',
+    answer:
+      'Yes—Longplay is a cross-platform desktop app built with C#, Avalonia, and .NET 10. A pre-built Apple Silicon macOS (macOS 15+) bundle is ready to download today. Pre-built installers for Windows and Linux are coming soon, and you can already grab the source code and build your own from GitHub.',
+  },
+];
+---
+
+<section id="faq" class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+  <div class="bit-window">
+    <div class="bit-titlebar">
+      <span class="bit-close-box" aria-hidden="true">
+        <svg class="h-2.5 w-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.25">
+          <path d="M2 2l6 6M8 2l-6 6" />
+        </svg>
+      </span>
+      <span class="bit-titlebar-label">FAQ — Organizing Family Videos with Longplay</span>
+      <span class="h-4 w-4 shrink-0" aria-hidden="true"></span>
+    </div>
+
+    <div class="p-6 sm:p-8">
+      <h2 class="font-display text-2xl font-bold tracking-wide uppercase text-ink sm:text-3xl">
+        Common Questions
+      </h2>
+
+      <div class="mt-5 space-y-2.5" data-crt-accordion>
+        {
+          faqItems.map((item) => (
+            <details class="bit-shade">
+              <summary>
+                <span class="bit-shade-title flex items-center gap-2">
+                  <span class="bit-caret font-mono text-xs" aria-hidden="true">&#9656;</span>
+                  <span>{item.question}</span>
+                </span>
+                <span class="bit-shade-toggle" aria-hidden="true">
+                  <span class="bit-shade-plus">[+]</span>
+                  <span class="bit-shade-minus">[-]</span>
+                </span>
+              </summary>
+
+              <div class="bit-shade-body">
+                <div class="bit-shade-inner px-5 py-4">
+                  <p class="max-w-3xl text-sm leading-relaxed text-ink-dim">
+                    {item.answer}
+                  </p>
+                </div>
+              </div>
+            </details>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>

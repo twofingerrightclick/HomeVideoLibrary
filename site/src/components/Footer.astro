@@ -2,50 +2,35 @@
 import { GITHUB_RELEASES_URL, GITHUB_REPO_URL, withBase } from '../lib/urls';
 ---
 
-<footer class="mt-20 border-t border-chassis-edge bg-chassis">
-  <div class="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
-    <div class="space-y-1.5">
-      <div class="flex items-center gap-2.5">
-        <span
-          class="inline-block h-2 w-2 rounded-full bg-vcr-green-led shadow-[0_0_6px_var(--color-vcr-green-led)]"
-          aria-hidden="true"
-        ></span>
-        <span class="font-legend text-sm tracking-[0.12em] uppercase text-legend">
-          Longplay
-        </span>
-        <span class="font-legend text-xs tracking-[0.06em] uppercase text-legend-dim">
-          Home Video Library
-        </span>
-      </div>
-      <p class="max-w-md text-xs leading-relaxed text-legend-dim">
-        Ordinary MKV files and a plain SQLite catalog in a folder you choose. Free, open source, and built for home movies that should still play decades from now.
+<footer class="mt-16 border-t border-ink bg-desk">
+  <div class="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-8 sm:px-6 md:flex-row md:items-center md:justify-between">
+    <div class="space-y-1">
+      <p class="font-display text-sm font-bold tracking-[0.08em] uppercase text-ink">
+        Longplay · Home Video Library
+      </p>
+      <p class="max-w-md text-xs leading-relaxed text-ink-dim">
+        Ordinary MKV files and a plain SQLite catalog in a folder you choose. Free, open source, zero lock-in.
       </p>
     </div>
 
-    <nav aria-label="Footer" class="flex flex-wrap items-center gap-x-6 gap-y-2">
-      <a href={`${withBase('/')}#portability`} class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend">
-        Portability
-      </a>
-      <a href={`${withBase('/')}#features`} class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend">
-        Features
-      </a>
-      <a href={`${withBase('/')}#download`} class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend">
+    <nav aria-label="Footer" class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+      <a href={`${withBase('/')}#download`} class="text-ink-dim hover:bg-ink hover:text-desk px-1 py-0.5">
         Download
       </a>
-      <a href={withBase('/blog/')} class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend">
+      <a href={withBase('/blog/')} class="text-ink-dim hover:bg-ink hover:text-desk px-1 py-0.5">
         Blog
       </a>
-      <a href={withBase('/about/')} class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend">
+      <a href={withBase('/about/')} class="text-ink-dim hover:bg-ink hover:text-desk px-1 py-0.5">
         About
       </a>
-      <a href={withBase('/terms/')} class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend">
+      <a href={withBase('/terms/')} class="text-ink-dim hover:bg-ink hover:text-desk px-1 py-0.5">
         Terms &amp; Open Source
       </a>
       <a
         href={GITHUB_RELEASES_URL}
         target="_blank"
         rel="noopener noreferrer"
-        class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend"
+        class="text-ink-dim hover:bg-ink hover:text-desk px-1 py-0.5"
       >
         Releases
       </a>
@@ -53,7 +38,7 @@ import { GITHUB_RELEASES_URL, GITHUB_REPO_URL, withBase } from '../lib/urls';
         href={GITHUB_REPO_URL}
         target="_blank"
         rel="noopener noreferrer"
-        class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend"
+        class="text-ink-dim hover:bg-ink hover:text-desk px-1 py-0.5"
       >
         GitHub
       </a>

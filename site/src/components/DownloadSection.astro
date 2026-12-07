@@ -23,52 +23,52 @@ const initialFingerprint = releasesFingerprint(releases);
 
 <section
   id="download"
-  class="border-b border-chassis-edge bg-chassis py-16 sm:py-24"
+  class="mx-auto max-w-6xl px-4 py-6 sm:px-6"
   data-releases-api={`${GITHUB_RELEASES_API}?per_page=10`}
   data-releases-fingerprint={initialFingerprint}
 >
-  <div class="mx-auto max-w-6xl px-4 sm:px-6">
-    <div class="max-w-2xl">
-      <p class="vcr-legend-label">Get Longplay</p>
-      <h2 class="mt-2 font-legend text-3xl tracking-wide text-legend sm:text-4xl">
-        Download the app. Keep your library on your own drive.
-      </h2>
-      <p class="mt-4 text-base leading-relaxed text-legend-dim">
-        Longplay installs as <strong class="font-medium text-legend">Home Video Library</strong> so it is easy to spot in your launcher. The Apple Silicon macOS bundle includes .NET, FFmpeg, MKVToolNix, and LibVLC, so there is nothing extra to install.
-      </p>
+  <div class="bit-window">
+    <div class="bit-titlebar">
+      <span class="bit-close-box" aria-hidden="true">
+        <svg class="h-2.5 w-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.25">
+          <path d="M2 2l6 6M8 2l-6 6" />
+        </svg>
+      </span>
+      <span class="bit-titlebar-label">Download — macOS, Windows &amp; Linux</span>
+      <span class="h-4 w-4 shrink-0" aria-hidden="true"></span>
     </div>
 
-    <!-- Primary Download Deck -->
-    <div class="vcr-faceplate mt-10 p-6 sm:p-8">
-      <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+    <div class="p-6 sm:p-8">
+      <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <!-- macOS Download -->
         <div class="space-y-4 lg:col-span-7">
-          <div class="flex flex-wrap items-center gap-3">
-            <span class="vcr-glass inline-flex items-center gap-2 px-3 py-1">
-              <span class="h-2 w-2 rounded-full bg-vcr-green-led shadow-[0_0_6px_var(--color-vcr-green-led)]" aria-hidden="true"></span>
-              <span class="font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber" data-latest-version>
-                {latest ? latest.tagName : 'Latest Release'}
-              </span>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span
+              class="border border-ink bg-ink px-2 py-0.5 font-mono text-xs font-semibold text-desk"
+              data-latest-version
+            >
+              {latest ? latest.tagName : 'Latest Release'}
             </span>
             <span
               class:list={[
-                'rounded border border-vcr-yellow/40 bg-vcr-yellow-soft px-2 py-0.5 font-legend text-[11px] tracking-[0.06em] uppercase text-vcr-yellow',
+                'border border-ink px-2 py-0.5 font-mono text-[11px] uppercase text-ink',
                 latest?.prerelease ? '' : 'hidden',
               ]}
               data-latest-prerelease
             >
               Pre-release
             </span>
-            <span class="text-xs text-legend-dim" data-latest-meta>
+            <span class="font-mono text-xs text-ink-dim" data-latest-meta>
               {latestMeta || 'Checks GitHub Releases automatically'}
             </span>
           </div>
 
-          <h3 class="font-legend text-2xl tracking-wide text-legend">
-            macOS (Apple Silicon, macOS 15 or later)
-          </h3>
+          <h2 class="font-display text-2xl font-bold tracking-wide text-ink sm:text-3xl">
+            macOS (Apple Silicon, macOS 15+)
+          </h2>
 
-          <p class="text-sm leading-relaxed text-legend-dim">
-            Self-contained desktop package with automatic update support via GitHub Releases. Point it at a folder on your Mac or an external drive, import your tapes, and start marking chapters.
+          <p class="max-w-xl text-sm leading-relaxed text-ink-dim">
+            Installs as <strong class="font-medium text-ink">Home Video Library</strong>. Bundles .NET, FFmpeg, MKVToolNix, and LibVLC with automatic update support via GitHub Releases.
           </p>
 
           <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -76,7 +76,7 @@ const initialFingerprint = releasesFingerprint(releases);
               href={latestDownloadUrl}
               target="_blank"
               rel="noopener noreferrer"
-              class="vcr-key vcr-key-primary px-6 py-3 text-sm"
+              class="bit-btn-primary"
               data-latest-download-link
             >
               {latestDownloadLabel}
@@ -85,210 +85,184 @@ const initialFingerprint = releasesFingerprint(releases);
               href={GITHUB_RELEASES_URL}
               target="_blank"
               rel="noopener noreferrer"
-              class="vcr-key px-4 py-3 text-xs"
+              class="bit-btn"
             >
               All GitHub Releases
             </a>
-            <a href={withBase('/terms/')} class="vcr-key px-4 py-3 text-xs">
+            <a href={withBase('/terms/')} class="bit-btn">
               Terms &amp; Licenses
             </a>
           </div>
 
-          <p class="text-xs text-legend-dim [overflow-wrap:anywhere]" data-latest-filename>
+          <p class="font-mono text-xs text-ink-muted [overflow-wrap:anywhere]" data-latest-filename>
             {latest?.primaryDownload.fileName ? `Package: ${latest.primaryDownload.fileName}` : 'Direct download links load from GitHub Releases.'}
           </p>
         </div>
 
-        <div class="space-y-3 rounded border border-chassis-edge bg-chassis-deep p-5 lg:col-span-5">
-          <p class="vcr-legend-label text-vcr-focus">Other Platforms</p>
-          <h3 class="font-legend text-lg tracking-wide text-legend">
-            Windows &amp; Linux (Build from Source)
-          </h3>
-          <p class="text-xs leading-relaxed text-legend-dim">
-            Longplay is built with C#, Avalonia, and .NET 10. Native playback has been tested on Apple Silicon macOS, while Windows and Linux support is still being verified. You can build from source with the .NET 10 SDK, FFmpeg, MKVToolNix, and LibVLC 3.
-          </p>
-          <div class="pt-1">
+        <!-- Windows & Linux Source Box -->
+        <div class="flex flex-col justify-between border border-rule bg-desk p-5 lg:col-span-5">
+          <div class="space-y-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="font-display text-lg font-bold tracking-wide uppercase text-ink">
+                Windows &amp; Linux
+              </h3>
+              <span class="border border-ink px-1.5 py-0.5 font-mono text-[10px] uppercase text-ink">
+                Pre-built coming soon
+              </span>
+            </div>
+            <p class="text-xs leading-relaxed text-ink-dim">
+              Longplay is a cross-platform desktop app built with C#, Avalonia, and .NET 10. Pre-built Windows and Linux packages are coming soon—in the meantime, you can grab the source code and build it yourself with the .NET 10 SDK, FFmpeg, MKVToolNix, and LibVLC 3.
+            </p>
+          </div>
+          <div class="mt-4 border-t border-rule pt-3">
             <a
               href={`${GITHUB_REPO_URL}/blob/main/DEVELOPMENT.md#build-and-run`}
               target="_blank"
               rel="noopener noreferrer"
-              class="font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber hover:underline"
+              class="font-mono text-xs text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
             >
-              Read the build guide on GitHub →
+              Build from source on GitHub →
             </a>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- Expandable Release History -->
-    <div class="mt-10">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <p class="vcr-legend-label">Release History</p>
-          <h3 class="mt-1 font-legend text-2xl tracking-wide text-legend">
-            Updates &amp; Release Notes
+      <!-- Collapsible Release History -->
+      <div class="mt-8 border-t border-rule pt-6">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 class="font-display text-lg font-bold tracking-wide uppercase text-ink">
+            Release History
           </h3>
+          <p class="font-mono text-xs text-ink-muted" aria-live="polite" data-releases-status>
+            {releases.length > 0 ? `Showing ${releases.length} published release${releases.length === 1 ? '' : 's'}` : 'View all releases on GitHub'}
+          </p>
         </div>
-        <p class="text-xs text-legend-dim" aria-live="polite" data-releases-status>
-          {releases.length > 0 ? `Showing ${releases.length} published release${releases.length === 1 ? '' : 's'}` : 'View all releases on GitHub'}
-        </p>
-      </div>
 
-      <div class="mt-4 space-y-3" data-releases-list>
-        {
-          releases.length > 0 ? (
-            releases.map((release, index) => (
-              <details
-                class="vcr-faceplate group overflow-hidden"
-                open={index === 0}
-              >
-                <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
-                  <div class="flex flex-wrap items-center gap-3">
-                    <span class="vcr-glass px-2.5 py-0.5 font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber">
-                      {release.tagName}
-                    </span>
-                    <span class="font-legend text-base tracking-wide text-legend">
-                      {release.title}
-                    </span>
-                    {release.prerelease && (
-                      <span class="rounded border border-vcr-yellow/40 bg-vcr-yellow-soft px-2 py-0.5 font-legend text-[11px] tracking-[0.06em] uppercase text-vcr-yellow">
-                        Pre-release
+        <div class="mt-3 space-y-2" data-releases-list>
+          {
+            releases.length > 0 ? (
+              releases.map((release) => (
+                <details class="border border-rule bg-desk group">
+                  <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-ink hover:text-desk [&::-webkit-details-marker]:hidden">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                      <span class="border border-current px-1.5 py-0.5 font-mono text-xs">
+                        {release.tagName}
                       </span>
-                    )}
-                  </div>
-                  <div class="flex items-center gap-3 text-xs text-legend-dim">
-                    {release.publishedAt && <span>{formatReleaseDate(release.publishedAt)}</span>}
-                    <span class="inline-flex items-center gap-1.5 font-legend tracking-[0.08em] uppercase text-legend group-open:text-vcr-amber">
-                      <span>Notes</span>
-                      <svg
-                        class="h-3.5 w-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        aria-hidden="true"
+                      <span class="font-medium">{release.title}</span>
+                      {release.prerelease && (
+                        <span class="border border-current px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                          Pre-release
+                        </span>
+                      )}
+                    </div>
+                    <div class="flex items-center gap-3 font-mono text-xs opacity-80">
+                      {release.publishedAt && <span>{formatReleaseDate(release.publishedAt)}</span>}
+                      <span class="group-open:hidden">[+]</span>
+                      <span class="hidden group-open:inline">[-]</span>
+                    </div>
+                  </summary>
+
+                  <div class="border-t border-rule bg-window px-4 py-4">
+                    <div class="space-y-3 text-sm leading-relaxed text-ink-dim [overflow-wrap:anywhere]">
+                      {release.notes.map((block) =>
+                        block.kind === 'heading' ? (
+                          <h4 class="font-display text-xs font-bold tracking-[0.08em] uppercase text-ink">
+                            {block.text}
+                          </h4>
+                        ) : block.kind === 'list' ? (
+                          <ul class="list-disc space-y-1.5 pl-4">
+                            {block.items.map((item) => (
+                              <li>{item}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p>{block.text}</p>
+                        )
+                      )}
+                    </div>
+
+                    <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-rule pt-3">
+                      <a
+                        href={release.primaryDownload.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="bit-btn text-xs"
                       >
-                        <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
-                      </svg>
-                    </span>
+                        {release.primaryDownload.label}
+                      </a>
+                      <a
+                        href={release.htmlUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="font-mono text-xs text-ink-dim underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
+                      >
+                        Full release on GitHub
+                      </a>
+                    </div>
                   </div>
-                </summary>
+                </details>
+              ))
+            ) : (
+              <div class="border border-rule bg-desk p-4 text-sm text-ink-dim" data-releases-fallback>
+                <p>
+                  Published releases and changelogs are hosted on{' '}
+                  <a
+                    href={GITHUB_RELEASES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline"
+                  >
+                    GitHub Releases
+                  </a>
+                  .
+                </p>
+              </div>
+            )
+          }
+        </div>
 
-                <div class="border-t border-chassis-edge bg-chassis-deep/70 px-5 py-4">
-                  <div class="space-y-3 text-sm leading-relaxed text-legend-dim [overflow-wrap:anywhere]">
-                    {release.notes.map((block) =>
-                      block.kind === 'heading' ? (
-                        <h4 class="font-legend text-xs tracking-[0.08em] uppercase text-legend">
-                          {block.text}
-                        </h4>
-                      ) : block.kind === 'list' ? (
-                        <ul class="list-disc space-y-1.5 pl-4">
-                          {block.items.map((item) => (
-                            <li>{item}</li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p>{block.text}</p>
-                      )
-                    )}
-                  </div>
+        <!-- Reusable template for live client updates -->
+        <template data-release-card-template>
+          <details class="border border-rule bg-desk group">
+            <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-ink hover:text-desk [&::-webkit-details-marker]:hidden">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <span class="border border-current px-1.5 py-0.5 font-mono text-xs" data-slot="tag"></span>
+                <span class="font-medium" data-slot="title"></span>
+                <span class="hidden border border-current px-1.5 py-0.5 font-mono text-[10px] uppercase" data-slot="prerelease">
+                  Pre-release
+                </span>
+              </div>
+              <div class="flex items-center gap-3 font-mono text-xs opacity-80">
+                <span data-slot="date"></span>
+                <span class="group-open:hidden">[+]</span>
+                <span class="hidden group-open:inline">[-]</span>
+              </div>
+            </summary>
 
-                  <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-chassis-edge pt-4">
-                    <a
-                      href={release.primaryDownload.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="vcr-key text-xs"
-                    >
-                      {release.primaryDownload.label}
-                    </a>
-                    <a
-                      href={release.htmlUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend"
-                    >
-                      Full release on GitHub
-                    </a>
-                  </div>
-                </div>
-              </details>
-            ))
-          ) : (
-            <div class="vcr-faceplate p-5 text-sm text-legend-dim" data-releases-fallback>
-              <p>
-                Published releases and changelogs are hosted on{' '}
+            <div class="border-t border-rule bg-window px-4 py-4">
+              <div class="space-y-3 text-sm leading-relaxed text-ink-dim [overflow-wrap:anywhere]" data-slot="notes"></div>
+              <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-rule pt-3">
                 <a
                   href={GITHUB_RELEASES_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="text-vcr-amber underline hover:text-white"
+                  class="bit-btn text-xs"
+                  data-slot="download"
+                ></a>
+                <a
+                  href={GITHUB_RELEASES_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="font-mono text-xs text-ink-dim underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
+                  data-slot="github"
                 >
-                  GitHub Releases
+                  Full release on GitHub
                 </a>
-                .
-              </p>
+              </div>
             </div>
-          )
-        }
+          </details>
+        </template>
       </div>
-
-      <!-- Reusable card template for live client updates (single source of truth for styling, zero innerHTML) -->
-      <template data-release-card-template>
-        <details class="vcr-faceplate group overflow-hidden">
-          <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
-            <div class="flex flex-wrap items-center gap-3">
-              <span class="vcr-glass px-2.5 py-0.5 font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber" data-slot="tag"></span>
-              <span class="font-legend text-base tracking-wide text-legend" data-slot="title"></span>
-              <span
-                class="hidden rounded border border-vcr-yellow/40 bg-vcr-yellow-soft px-2 py-0.5 font-legend text-[11px] tracking-[0.06em] uppercase text-vcr-yellow"
-                data-slot="prerelease"
-              >
-                Pre-release
-              </span>
-            </div>
-            <div class="flex items-center gap-3 text-xs text-legend-dim">
-              <span data-slot="date"></span>
-              <span class="inline-flex items-center gap-1.5 font-legend tracking-[0.08em] uppercase text-legend group-open:text-vcr-amber">
-                <span>Notes</span>
-                <svg
-                  class="h-3.5 w-3.5 transition-transform group-open:rotate-180 motion-reduce:transition-none"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  aria-hidden="true"
-                >
-                  <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </span>
-            </div>
-          </summary>
-
-          <div class="border-t border-chassis-edge bg-chassis-deep/70 px-5 py-4">
-            <div class="space-y-3 text-sm leading-relaxed text-legend-dim [overflow-wrap:anywhere]" data-slot="notes"></div>
-            <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-chassis-edge pt-4">
-              <a
-                href={GITHUB_RELEASES_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="vcr-key text-xs"
-                data-slot="download"
-              ></a>
-              <a
-                href={GITHUB_RELEASES_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="font-legend text-xs tracking-[0.08em] uppercase text-legend-dim hover:text-legend"
-                data-slot="github"
-              >
-                Full release on GitHub
-              </a>
-            </div>
-          </div>
-        </details>
-      </template>
     </div>
   </div>
 </section>
@@ -316,12 +290,11 @@ const initialFingerprint = releasesFingerprint(releases);
     const listEl = section.querySelector<HTMLElement>('[data-releases-list]');
     const template = section.querySelector<HTMLTemplateElement>('[data-release-card-template]');
 
-    const renderReleaseCard = (release: ReleaseViewModel, isFirst: boolean): HTMLElement | null => {
+    const renderReleaseCard = (release: ReleaseViewModel): HTMLElement | null => {
       if (!template) return null;
       const clone = template.content.cloneNode(true) as DocumentFragment;
       const details = clone.querySelector<HTMLDetailsElement>('details');
       if (!details) return null;
-      if (isFirst) details.open = true;
 
       const tagEl = details.querySelector<HTMLElement>('[data-slot="tag"]');
       if (tagEl) tagEl.textContent = release.tagName;
@@ -347,7 +320,7 @@ const initialFingerprint = releasesFingerprint(releases);
         for (const block of release.notes) {
           if (block.kind === 'heading') {
             const h4 = document.createElement('h4');
-            h4.className = 'font-legend text-xs tracking-[0.08em] uppercase text-legend';
+            h4.className = 'font-display text-xs font-bold tracking-[0.08em] uppercase text-ink';
             h4.textContent = block.text;
             notesEl.appendChild(h4);
           } else if (block.kind === 'list') {
@@ -437,8 +410,8 @@ const initialFingerprint = releasesFingerprint(releases);
           const userFocusedInside = Boolean(listEl && listEl.contains(document.activeElement));
           if (listEl && nextFingerprint !== initialFingerprint && !userFocusedInside) {
             const frag = document.createDocumentFragment();
-            liveReleases.forEach((rel, idx) => {
-              const card = renderReleaseCard(rel, idx === 0);
+            liveReleases.forEach((rel) => {
+              const card = renderReleaseCard(rel);
               if (card) frag.appendChild(card);
             });
             listEl.replaceChildren(frag);

@@ -4,70 +4,88 @@ import { GITHUB_PROFILE_URL, GITHUB_REPO_URL, withBase } from '../lib/urls';
 ---
 
 <BaseLayout
-  title="About · Longplay"
-  description="Why Longplay is safe to use even as a small niche project, a candid note on how this site was written, and who built it."
+  title="About Longplay — Open-Source, Zero-Lock-In Home Video Library"
+  description="Why Longplay is safe for family video archives even as a small indie project, a candid note on how this site was written, and who built it."
 >
-  <section class="border-b border-chassis-edge bg-chassis-deep py-14 sm:py-20">
-    <div class="mx-auto max-w-4xl px-4 sm:px-6">
-      <div class="mb-6">
-        <a href={withBase('/')} class="vcr-key text-xs">
-          <span aria-hidden="true">←</span> Back to Longplay
-        </a>
+  <section class="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
+    <div class="mb-5">
+      <a href={withBase('/')} class="bit-btn">
+        ← Back to Longplay
+      </a>
+    </div>
+
+    <div class="bit-window">
+      <div class="bit-titlebar">
+        <span class="bit-close-box" aria-hidden="true">
+          <svg class="h-2.5 w-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.25">
+            <path d="M2 2l6 6M8 2l-6 6" />
+          </svg>
+        </span>
+        <span class="bit-titlebar-label">About Longplay</span>
+        <span class="h-4 w-4 shrink-0" aria-hidden="true"></span>
       </div>
 
-      <p class="vcr-legend-label text-vcr-amber">About Longplay</p>
-      <h1 class="mt-2 font-legend text-4xl tracking-wide text-legend sm:text-5xl">
-        Small app. Big respect for your files.
-      </h1>
-      <p class="mt-4 max-w-2xl text-base leading-relaxed text-legend-dim">
-        Longplay started as a practical way to organize decades of digitized family VHS tapes without locking them inside a subscription or proprietary vault.
-      </p>
-
-      <div class="mt-10 space-y-6">
-        <article class="vcr-faceplate p-6 sm:p-7">
-          <p class="vcr-legend-label text-vcr-amber">01 · Why Use a Niche Project?</p>
-          <h2 class="mt-2 font-legend text-2xl tracking-wide text-legend">
-            Because you never have to bet your family archive on it
-          </h2>
-          <p class="mt-3 text-sm leading-relaxed text-legend-dim sm:text-base">
-            It is completely fair to ask why you should trust a small, niche desktop app with irreplaceable family movies. The answer is that Longplay does not ask for that kind of lock-in. Its goal is simply to take good care of your video files using well-established, open tools: <strong class="font-medium text-legend">MKV</strong> for the videos and embedded metadata, <strong class="font-medium text-legend">FFmpeg</strong> and <strong class="font-medium text-legend">MKVToolNix</strong> under the hood, <strong class="font-medium text-legend">LibVLC</strong> for playback, and a plain <strong class="font-medium text-legend">SQLite</strong> catalog.
+      <div class="space-y-8 p-6 sm:p-8">
+        <header class="border-b border-rule pb-6">
+          <h1 class="font-display text-4xl font-bold tracking-[-0.01em] uppercase text-ink sm:text-5xl">
+            Small app. Big respect for your files.
+          </h1>
+          <p class="mt-3 max-w-2xl text-base leading-relaxed text-ink-dim">
+            Longplay started as a practical way to organize decades of digitized family VHS tapes without locking them inside a subscription or proprietary vault.
           </p>
-          <p class="mt-3 text-sm leading-relaxed text-legend-dim sm:text-base">
+        </header>
+
+        <article class="space-y-3 border-b border-rule pb-6">
+          <h2 class="font-display text-2xl font-bold tracking-wide uppercase text-ink">
+            Why use a niche project?
+          </h2>
+          <p class="text-sm leading-relaxed text-ink-dim sm:text-base">
+            It is completely fair to ask why you should trust a small, niche desktop app with irreplaceable family movies. The answer is that Longplay does not ask for that kind of lock-in. Its goal is simply to take good care of your video files using well-established, open tools:{' '}
+            <a href="https://www.matroska.org/" target="_blank" rel="noopener noreferrer" class="font-medium text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline">MKV</a>{' '}
+            for the videos and embedded metadata,{' '}
+            <a href="https://ffmpeg.org/" target="_blank" rel="noopener noreferrer" class="font-medium text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline">FFmpeg</a>{' '}
+            and{' '}
+            <a href="https://mkvtoolnix.download/" target="_blank" rel="noopener noreferrer" class="font-medium text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline">MKVToolNix</a>{' '}
+            under the hood,{' '}
+            <a href="https://www.videolan.org/vlc/libvlc.html" target="_blank" rel="noopener noreferrer" class="font-medium text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline">LibVLC</a>{' '}
+            for playback, and a plain{' '}
+            <a href="https://www.sqlite.org/" target="_blank" rel="noopener noreferrer" class="font-medium text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline">SQLite</a>{' '}
+            catalog.
+          </p>
+          <p class="text-sm leading-relaxed text-ink-dim sm:text-base">
             Because your titles, descriptions, dates, chapters, moments, tags, and favorite frames live inside ordinary MKV files in a folder you control, you can pivot to any other library system in the future without an export step. Even if you stop using Longplay tomorrow, your collection is still right there on your drive and ready to play.
           </p>
         </article>
 
-        <article class="vcr-faceplate p-6 sm:p-7">
-          <p class="vcr-legend-label text-vcr-focus">02 · A Candid Note About This Website</p>
-          <h2 class="mt-2 font-legend text-2xl tracking-wide text-legend">
-            Why some of this site might read a little like AI
+        <article class="space-y-3 border-b border-rule pb-6">
+          <h2 class="font-display text-2xl font-bold tracking-wide uppercase text-ink">
+            A candid note about this website
           </h2>
-          <p class="mt-3 text-sm leading-relaxed text-legend-dim sm:text-base">
+          <p class="text-sm leading-relaxed text-ink-dim sm:text-base">
             I am busy juggling a lot of projects, and I wanted to get clear information online while spending my real energy on what actually matters: reliable code that looks after my family's video files cleanly.
           </p>
-          <p class="mt-3 text-sm leading-relaxed text-legend-dim sm:text-base">
+          <p class="text-sm leading-relaxed text-ink-dim sm:text-base">
             Thanks for looking past any website copy that feels a bit AI-assisted. I put the real focus into reducing slop in the codebase itself, validating every MKV import and edit, and making sure the app treats your recordings carefully. Yes, this project was built with Fable 5.2, Opus 5.5, Astra 6.2, Sol 6.2, and Gemini 4 Neon.
           </p>
         </article>
 
-        <article class="vcr-faceplate p-6 sm:p-7">
-          <p class="vcr-legend-label text-vcr-green-led">03 · Who Built Longplay</p>
-          <h2 class="mt-2 font-legend text-2xl tracking-wide text-legend">
+        <article class="space-y-3">
+          <h2 class="font-display text-2xl font-bold tracking-wide uppercase text-ink">
             Austen Frostad (@twofingerrightclick)
           </h2>
-          <p class="mt-3 text-sm leading-relaxed text-legend-dim sm:text-base">
-            I am <strong class="font-medium text-legend">Austen</strong> (<code class="rounded bg-chassis-raised px-1.5 py-0.5 text-legend">twofingerrightclick</code>), a software engineer and DIY enthusiast who enjoys Arduino, Raspberry Pi, Hackintosh projects, and web development.
+          <p class="text-sm leading-relaxed text-ink-dim sm:text-base">
+            I am <strong class="font-medium text-ink">Austen</strong> (<code class="border border-rule bg-surface px-1.5 py-0.5 font-mono text-xs text-ink">twofingerrightclick</code>), a software engineer and DIY enthusiast who enjoys Arduino, Raspberry Pi, Hackintosh projects, and web development.
           </p>
-          <p class="mt-3 text-sm leading-relaxed text-legend-dim sm:text-base">
-            Want the backstory? Read about <a href={withBase('/blog/why-i-built-longplay/')} class="text-vcr-amber underline hover:text-vcr-amber-bright">digitizing 80+ family VHS tapes with my dad</a>, or check out the guide on <a href={withBase('/blog/how-to-digitize-vhs-tapes-at-home/')} class="text-vcr-amber underline hover:text-vcr-amber-bright">recording your own tapes at home</a>.
+          <p class="text-sm leading-relaxed text-ink-dim sm:text-base">
+            Want the backstory? Read about <a href={withBase('/blog/why-i-built-longplay/')} class="text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline">digitizing 80+ family VHS tapes with my dad</a>, or check out the guide on <a href={withBase('/blog/how-to-digitize-vhs-tapes-at-home/')} class="text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline">recording your own tapes at home</a>.
           </p>
 
-          <div class="mt-5 flex flex-wrap items-center gap-3 border-t border-chassis-edge pt-4">
+          <div class="flex flex-wrap items-center gap-3 pt-3">
             <a
               href={GITHUB_PROFILE_URL}
               target="_blank"
               rel="noopener noreferrer"
-              class="vcr-key vcr-key-primary text-xs"
+              class="bit-btn-primary text-xs"
             >
               @twofingerrightclick on GitHub
             </a>
@@ -75,11 +93,11 @@ import { GITHUB_PROFILE_URL, GITHUB_REPO_URL, withBase } from '../lib/urls';
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
-              class="vcr-key text-xs"
+              class="bit-btn"
             >
               Longplay Source Code
             </a>
-            <a href={withBase('/blog/')} class="vcr-key text-xs">
+            <a href={withBase('/blog/')} class="bit-btn">
               Read the Blog
             </a>
           </div>

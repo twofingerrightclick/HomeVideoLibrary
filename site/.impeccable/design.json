@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T07:04:00Z",
+  "title": "Design System: Longplay Website",
+  "extensions": {
+    "colorMeta": {
+      "desk": {
+        "role": "neutral",
+        "displayName": "Desktop Obsidian",
+        "canonical": "#090a0b",
+        "tonalRamp": ["#050607", "#090a0b", "#121416", "#232528", "#424548", "#7e7e79", "#b8b8b3", "#ecece8"]
+      },
+      "window": {
+        "role": "neutral",
+        "displayName": "Window Interior",
+        "canonical": "#0b0c0d",
+        "tonalRamp": ["#050607", "#0b0c0d", "#151719", "#26282b", "#474a4d", "#7e7e79", "#b8b8b3", "#ecece8"]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Chalk Ink",
+        "canonical": "#ecece8",
+        "tonalRamp": ["#191a19", "#323432", "#545653", "#7e7e79", "#a8a8a3", "#ccccca", "#ecece8", "#f7f7f4"]
+      },
+      "ink-dim": {
+        "role": "neutral",
+        "displayName": "Dim Chalk",
+        "canonical": "#a8a8a3",
+        "tonalRamp": ["#191a19", "#323432", "#545653", "#7e7e79", "#a8a8a3", "#ccccca", "#ecece8", "#f7f7f4"]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Hairline Rule",
+        "canonical": "#323436",
+        "tonalRamp": ["#0b0c0d", "#1a1c1e", "#323436", "#525558", "#7a7d80", "#a8abae", "#d2d4d6", "#ecece8"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Hero uppercase headline." },
+      "headline": { "displayName": "Headline", "purpose": "Window section headings and subpage titles." },
+      "body": { "displayName": "Body", "purpose": "Explanations, release notes, and blog prose." },
+      "mono": { "displayName": "Mono", "purpose": "File paths, MKV filenames, release tags, and toggles." }
+    },
+    "shadows": [
+      { "name": "window-step", "value": "4px 4px 0 0 #090a0b, 5px 5px 0 0 rgba(236, 236, 232, 0.35)", "purpose": "Crisp 1-bit stepped window depth." },
+      { "name": "button-step", "value": "3px 3px 0 0 #090a0b, 4px 4px 0 0 #ecece8", "purpose": "Primary inverted button double-edge frame." }
+    ],
+    "motion": [
+      { "name": "bit-invert", "value": "80ms steps(2)", "purpose": "Crisp 1-bit hover and press state inversion." },
+      { "name": "bit-ants", "value": "650ms steps(4) infinite", "purpose": "Optional marching-ants selection animation." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Inverted chalk-white primary CTA with stepped 1px outer frame.",
+      "html": "<a href=\"#download\" class=\"ds-btn-primary\">Download for macOS</a>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; padding: 11px 22px; background: #ecece8; color: #090a0b; border: 1px solid #ecece8; box-shadow: 3px 3px 0 0 #090a0b, 4px 4px 0 0 #ecece8; font-family: 'Roboto Condensed', sans-serif; font-size: 15px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; text-decoration: none; transition: background-color 80ms steps(2), color 80ms steps(2); } .ds-btn-primary:hover { background: #090a0b; color: #ecece8; } .ds-btn-primary:focus-visible { outline: 2px dashed #ecece8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined 1-bit button that inverts on hover.",
+      "html": "<a href=\"#releases\" class=\"ds-btn\">All GitHub Releases</a>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; padding: 8px 15px; background: #0b0c0d; color: #ecece8; border: 1px solid #ecece8; font-family: 'Roboto Condensed', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; transition: background-color 80ms steps(2), color 80ms steps(2); } .ds-btn:hover { background: #ecece8; color: #090a0b; } .ds-btn:focus-visible { outline: 2px dashed #ecece8; outline-offset: 2px; }"
+    },
+    {
+      "name": "WindowShade Inspector",
+      "kind": "custom",
+      "refersTo": "window",
+      "description": "Collapsible 1-bit inspector palette with pinstripe open title bar and [+]/[-] toggle.",
+      "html": "<details class=\"ds-shade\"><summary><span>▸ Tape Shelf &amp; Previews</span><span class=\"ds-toggle\">[+]</span></summary><div class=\"ds-shade-body\">Chronological VHS spines with hover frame previews.</div></details>",
+      "css": ".ds-shade { background: #0b0c0d; border: 1px solid #ecece8; color: #ecece8; box-shadow: 3px 3px 0 0 #090a0b, 4px 4px 0 0 rgba(236,236,232,0.3); font-family: -apple-system, BlinkMacSystemFont, sans-serif; } .ds-shade > summary { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 500; } .ds-shade > summary:hover { background: #ecece8; color: #090a0b; } .ds-toggle { border: 1px solid currentColor; padding: 1px 4px; font-family: ui-monospace, monospace; font-size: 12px; } .ds-shade-body { border-top: 1px solid #ecece8; padding: 16px; color: #a8a8a3; font-size: 14px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Dark Mode One-Bit Desktop",
+    "overview": "The Longplay website is an inverted classic personal-computer desktop built for calm scannability and honest local software. Deep obsidian desktop planes carry ordered 1-bit stipple dithers; crisp 1px chalk-white window chrome frames every section; and real full-color screenshots of the Longplay desktop app sit inside 1px bezels as the only color on the page.",
+    "keyCharacteristics": [
+      "Pure monochrome dark 1-bit chrome (#090a0b and #ecece8) with zero neon glows, zero gradients, and zero blurred drop shadows.",
+      "Strictly 0px sharp corners, 1px solid borders, classic horizontal pinstripe title bars, and [+]/[-] WindowShade disclosures.",
+      "Full-color reserved exclusively for real Longplay desktop app screenshots."
+    ],
+    "rules": [
+      { "name": "The Monochrome Chrome Rule", "body": "No colored accents, neon LEDs, or tinted panels appear in the web chrome. Full color belongs strictly to real desktop app screenshots inside 1px bezels.", "section": "colors" },
+      { "name": "The No-Eyebrow Rule", "body": "Headings carry their own weight without decorative uppercase kickers or 01 / 02 / 03 section numbers above them.", "section": "typography" },
+      { "name": "The Stepped-Edge Rule", "body": "All depth is conveyed by 1px borders, ordered 1-bit stipple dithers, or stepped 1px offset shadows—never blurred shadows or glass translucency.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do tuck detailed technical explanations behind WindowShade <details> disclosures so the home page stays calm and scannable.",
+      "Do frame real desktop app screenshots edge-to-edge inside crisp 1px solid #ecece8 bezels.",
+      "Do use instant steps(2) transitions and respect prefers-reduced-motion: reduce."
+    ],
+    "donts": [
+      "Don't add soft drop shadows, neon glows, CSS gradients, or rounded pill buttons.",
+      "Don't add decorative eyebrows/kickers or 01 / 02 / 03 section numbers above headings.",
+      "Don't introduce accent colors into the web chrome; let the real app screenshots carry all color."
+    ]
+  }
+}

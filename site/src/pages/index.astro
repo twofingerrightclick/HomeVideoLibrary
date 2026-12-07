@@ -1,19 +1,60 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Hero from '../components/Hero.astro';
-import PortabilitySection from '../components/PortabilitySection.astro';
-import FeaturesSection from '../components/FeaturesSection.astro';
+import WhyLongplaySection from '../components/WhyLongplaySection.astro';
 import DownloadSection from '../components/DownloadSection.astro';
 import BlogPreviewSection from '../components/BlogPreviewSection.astro';
+import FaqSection, { faqItems } from '../components/FaqSection.astro';
+import { GITHUB_PROFILE_URL, GITHUB_RELEASES_URL, GITHUB_REPO_URL, withBase } from '../lib/urls';
+
+const homeUrl = Astro.site ? new URL(withBase('/'), Astro.site).toString() : 'https://twofingerrightclick.github.io/HomeVideoLibrary/';
+
+const softwareSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: 'Longplay (Home Video Library)',
+  applicationCategory: 'MultimediaApplication',
+  operatingSystem: 'macOS, Windows, Linux',
+  description:
+    'Free, open-source cross-platform offline home video library for macOS, Windows, and Linux. Organize digitized VHS, Hi8, MiniDV, and family movies into standard MKV files with embedded chapters, tags, and thumbnails plus a plain SQLite catalog.',
+  url: homeUrl,
+  downloadUrl: GITHUB_RELEASES_URL,
+  codeRepository: GITHUB_REPO_URL,
+  isAccessibleForFree: true,
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+  },
+  author: {
+    '@type': 'Person',
+    name: 'Austen Frostad',
+    url: GITHUB_PROFILE_URL,
+  },
+};
+
+const faqSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqItems.map((item) => ({
+    '@type': 'Question',
+    name: item.question,
+    acceptedAnswer: {
+      '@type': 'Answer',
+      text: item.answer,
+    },
+  })),
+};
 ---
 
 <BaseLayout
-  title="Longplay: Home Video Library"
-  description="A simple home video library that keeps your digitized VHS tapes and family movies in ordinary MKV files and a SQLite catalog, with no lock-in."
+  title="Longplay — Free Home Video Library for Family Movies & VHS"
+  description="Cross-platform offline home video library for macOS, Windows, and Linux. Organize digitized VHS, Hi8, MiniDV, and family videos in standard MKV files with chapters and tags—no cloud, no lock-in."
+  jsonLd={[softwareSchema, faqSchema]}
 >
   <Hero />
-  <PortabilitySection />
-  <FeaturesSection />
+  <WhyLongplaySection />
   <DownloadSection />
   <BlogPreviewSection />
+  <FaqSection />
 </BaseLayout>

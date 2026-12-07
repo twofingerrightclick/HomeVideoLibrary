@@ -5,57 +5,66 @@ import { withBase } from '../lib/urls';
 const posts = (await getSortedBlogPosts()).slice(0, 2);
 ---
 
-<section id="blog" class="bg-chassis-deep py-16 sm:py-20">
-  <div class="mx-auto max-w-6xl px-4 sm:px-6">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div class="max-w-2xl">
-        <p class="vcr-legend-label text-vcr-amber">From the Blog</p>
-        <h2 class="mt-2 font-legend text-3xl tracking-wide text-legend sm:text-4xl">
-          Stories and DIY capture guides
-        </h2>
-      </div>
-      <a href={withBase('/blog/')} class="vcr-key text-xs">
-        All Blog Posts <span aria-hidden="true">→</span>
-      </a>
+<section id="blog" class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+  <div class="bit-window">
+    <div class="bit-titlebar">
+      <span class="bit-close-box" aria-hidden="true">
+        <svg class="h-2.5 w-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.25">
+          <path d="M2 2l6 6M8 2l-6 6" />
+        </svg>
+      </span>
+      <span class="bit-titlebar-label">Field Notes — Blog &amp; Capture Guides</span>
+      <span class="h-4 w-4 shrink-0" aria-hidden="true"></span>
     </div>
 
-    <div class="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-      {
-        posts.map((post) => (
-          <article class="vcr-faceplate flex flex-col justify-between p-6">
-            <div>
-              <p class="flex flex-wrap items-center gap-2 text-xs text-legend-dim">
-                <time datetime={post.data.pubDate.toISOString()}>{formatBlogDate(post.data.pubDate)}</time>
-                <span aria-hidden="true">·</span>
-                <span>{post.data.readingTime}</span>
-                <span aria-hidden="true">·</span>
-                <span>By {post.data.author}</span>
-              </p>
-              <h3 class="mt-2 font-legend text-2xl tracking-wide text-legend">
+    <div class="p-6 sm:p-8">
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-rule pb-4">
+        <h2 class="font-display text-2xl font-bold tracking-wide uppercase text-ink">
+          Stories &amp; DIY VHS Guides
+        </h2>
+        <a href={withBase('/blog/')} class="bit-btn">
+          All Blog Posts →
+        </a>
+      </div>
+
+      <div class="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
+        {
+          posts.map((post) => (
+            <article class="flex flex-col justify-between border border-rule bg-desk p-5">
+              <div>
+                <p class="flex flex-wrap items-center gap-2 font-mono text-xs text-ink-muted">
+                  <time datetime={post.data.pubDate.toISOString()}>{formatBlogDate(post.data.pubDate)}</time>
+                  <span aria-hidden="true">·</span>
+                  <span>{post.data.readingTime}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>By {post.data.author}</span>
+                </p>
+                <h3 class="mt-2 font-display text-xl font-bold tracking-wide uppercase text-ink">
+                  <a
+                    href={withBase(`/blog/${post.id}/`)}
+                    class="hover:bg-ink hover:text-desk px-0.5 -mx-0.5"
+                  >
+                    {post.data.title}
+                  </a>
+                </h3>
+                <p class="mt-2 text-sm leading-relaxed text-ink-dim">
+                  {post.data.description}
+                </p>
+              </div>
+
+              <div class="mt-4 border-t border-rule pt-3">
                 <a
                   href={withBase(`/blog/${post.id}/`)}
-                  class="transition-colors hover:text-vcr-amber"
+                  aria-label={`Read ${post.data.title}`}
+                  class="font-mono text-xs text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
                 >
-                  {post.data.title}
+                  Read post →
                 </a>
-              </h3>
-              <p class="mt-2.5 text-sm leading-relaxed text-legend-dim">
-                {post.data.description}
-              </p>
-            </div>
-
-            <div class="mt-5 border-t border-chassis-edge pt-4">
-              <a
-                href={withBase(`/blog/${post.id}/`)}
-                aria-label={`Read ${post.data.title}`}
-                class="font-legend text-xs tracking-[0.08em] uppercase text-vcr-amber hover:underline"
-              >
-                Read post <span aria-hidden="true">→</span>
-              </a>
-            </div>
-          </article>
-        ))
-      }
+              </div>
+            </article>
+          ))
+        }
+      </div>
     </div>
   </div>
 </section>

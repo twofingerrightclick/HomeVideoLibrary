@@ -1,6 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#101213" stroke="#474C51" stroke-width="1.5"/>
-  <rect x="6" y="7" width="20" height="4.5" rx="1" fill="#EAE5D5"/>
-  <rect x="6" y="13.75" width="20" height="4.5" rx="1" fill="#FF8F2E"/>
-  <rect x="6" y="20.5" width="16" height="4.5" rx="1" fill="#D2382E"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <!-- Outer dark VHS stack casing -->
+  <rect width="32" height="32" rx="4" fill="#0d0e10" />
+  <rect x="0.5" y="0.5" width="31" height="31" rx="3.5" fill="none" stroke="#3c3f42" stroke-width="1" />
+
+  <!-- Spine 1: Black shell with ruled cream label -->
+  <rect x="3" y="3" width="26" height="5.5" fill="#17191b" />
+  <rect x="4" y="4" width="20" height="3.5" fill="#eae2cc" />
+  <rect x="25.5" y="4.5" width="2.5" height="2.5" fill="#eae2cc" />
+
+  <!-- Spine 2: Cream E-180 sleeve with 5-band rainbow -->
+  <rect x="3" y="9.5" width="26" height="6" fill="#ece5d3" />
+  <rect x="11" y="9.5" width="3" height="6" fill="#00a0e0" />
+  <rect x="14" y="9.5" width="3" height="6" fill="#a5c617" />
+  <rect x="17" y="9.5" width="3" height="6" fill="#f8d414" />
+  <rect x="20" y="9.5" width="3" height="6" fill="#f26513" />
+  <rect x="23" y="9.5" width="3" height="6" fill="#e4127a" />
+
+  <!-- Spine 3: Black HQ shell with horizontal RGB bands -->
+  <rect x="3" y="16.5" width="26" height="5.5" fill="#141618" />
+  <rect x="16" y="17.5" width="10" height="1" fill="#47b8d8" />
+  <rect x="16" y="19" width="10" height="1" fill="#2ea876" />
+  <rect x="16" y="20.5" width="10" height="1" fill="#dc4444" />
+  <rect x="5" y="18" width="8" height="2.5" fill="#eae2cc" />
+
+  <!-- Spine 4: Cream T-120 sleeve with warm sunset rainbow -->
+  <rect x="3" y="23" width="26" height="6" fill="#ece5d3" />
+  <rect x="10" y="23" width="3" height="6" fill="#f6b612" />
+  <rect x="13" y="23" width="3" height="6" fill="#ef5d19" />
+  <rect x="16" y="23" width="3" height="6" fill="#d82626" />
+  <rect x="19" y="23" width="3" height="6" fill="#a5154a" />
+  <rect x="22" y="23" width="3" height="6" fill="#5a1d57" />
 </svg>

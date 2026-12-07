@@ -1,4 +1,5 @@
 import { defineConfig } from 'astro/config';
+import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 
 const site = process.env.ASTRO_SITE ?? 'https://twofingerrightclick.github.io';
@@ -9,6 +10,7 @@ export default defineConfig({
   base,
   output: 'static',
   trailingSlash: 'ignore',
+  integrations: [sitemap()],
   vite: {
     plugins: [tailwindcss()],
   },

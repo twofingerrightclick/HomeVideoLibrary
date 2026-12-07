@@ -67,3 +67,9 @@ Desktop.ini
 site/node_modules/
 site/dist/
 site/.astro/
+site/.impeccable/mocks/
+site/.impeccable/questions/
+site/.impeccable/refs/
+site/.impeccable/screenshots/
+site/.impeccable/sketches/
+site/.impeccable/*-round-*.json

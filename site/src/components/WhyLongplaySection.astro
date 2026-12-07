@@ -1,0 +1,51 @@
+---
+const comparisons = [
+  {
+    title: 'Unlike Apple Photos & Google Photos',
+    body: 'Cloud photo apps are built for 15-second phone clips and recurring storage bills. Longplay is built for 2–4 hour digitized VHS, Hi8, MiniDV, and camcorder recordings—with chapters, moments, and handwritten tape labels, 100% offline.',
+  },
+  {
+    title: 'Unlike Plex & Jellyfin',
+    body: 'Media servers expect Hollywood posters, seasons, and scraped metadata. Longplay gives family movies a chronological shelf, instant search across descriptions and chapters, and zero server setup.',
+  },
+  {
+    title: 'Your Drive, Zero Lock-In',
+    body: 'Keep your family video library on your computer, an external hard drive, or a NAS across macOS, Windows, and Linux. Every tape stays an ordinary .mkv file alongside a plain SQLite catalog—playable directly in VLC, IINA, Plex, or Jellyfin without exporting.',
+  },
+];
+---
+
+<section id="why-longplay" class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+  <div class="bit-window">
+    <div class="bit-titlebar">
+      <span class="bit-close-box" aria-hidden="true">
+        <svg class="h-2.5 w-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.25">
+          <path d="M2 2l6 6M8 2l-6 6" />
+        </svg>
+      </span>
+      <span class="bit-titlebar-label">Why Longplay — Family Archives vs. Cloud &amp; Media Servers</span>
+      <span class="h-4 w-4 shrink-0" aria-hidden="true"></span>
+    </div>
+
+    <div class="p-6 sm:p-8">
+      <h2 class="font-display text-2xl font-bold tracking-wide uppercase text-ink sm:text-3xl">
+        Built for multi-hour family tapes—not cloud feeds or movie servers
+      </h2>
+
+      <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+        {
+          comparisons.map((item) => (
+            <article class="border border-rule bg-desk p-5">
+              <h3 class="font-display text-lg font-bold tracking-wide uppercase text-ink">
+                {item.title}
+              </h3>
+              <p class="mt-2 text-sm leading-relaxed text-ink-dim">
+                {item.body}
+              </p>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</section>

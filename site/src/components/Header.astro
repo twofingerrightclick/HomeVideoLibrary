@@ -1,4 +1,6 @@
 ---
+import { Image } from 'astro:assets';
+import appIcon from '../assets/images/app-icon.png';
 import { GITHUB_REPO_URL, withBase } from '../lib/urls';
 
 interface Props {
@@ -12,50 +14,41 @@ const isAbout = cleanPath.endsWith('/about');
 const isBlog = cleanPath.endsWith('/blog') || cleanPath.includes('/blog/');
 
 const navItems = [
-  { label: 'Portability', href: `${withBase('/')}#portability` },
-  { label: 'Features', href: `${withBase('/')}#features` },
   { label: 'Blog', href: withBase('/blog/'), active: isBlog },
   { label: 'About', href: withBase('/about/'), active: isAbout },
   { label: 'Terms', href: withBase('/terms/'), active: isTerms },
 ];
 ---
 
-<header class="sticky top-0 z-40 border-b border-chassis-edge bg-chassis/95 backdrop-blur-md">
-  <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+<header class="sticky top-0 z-40 border-b border-ink bg-desk">
+  <div class="mx-auto flex h-11 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
     <a
       href={withBase('/')}
-      class="group flex items-center gap-3 text-legend no-underline"
+      class="inline-flex items-center gap-2.5 text-sm font-semibold tracking-tight text-ink no-underline hover:bg-ink hover:text-desk px-1.5 py-0.5"
       aria-label="Longplay home"
     >
-      <span
-        class="flex h-8 w-8 items-center justify-center rounded border border-chassis-highlight bg-chassis-deep shadow-inner"
-        aria-hidden="true"
-      >
-        <span class="flex w-5 flex-col gap-0.5">
-          <span class="h-1 w-full rounded-[1px] bg-paper"></span>
-          <span class="h-1 w-full rounded-[1px] bg-vcr-amber"></span>
-          <span class="h-1 w-4/5 rounded-[1px] bg-vcr-red"></span>
-        </span>
-      </span>
-      <span class="flex flex-col leading-none">
-        <span class="font-legend text-base tracking-[0.12em] uppercase text-legend group-hover:text-white">
-          Longplay
-        </span>
-        <span class="font-legend text-[11px] tracking-[0.08em] uppercase text-legend-dim">
-          Home Video Library
-        </span>
-      </span>
+      <Image
+        src={appIcon}
+        alt=""
+        widths={[32, 64]}
+        sizes="22px"
+        loading="eager"
+        class="h-6 w-auto shrink-0 border border-ink/60 bg-desk"
+      />
+      <span>Longplay</span>
     </a>
 
-    <nav aria-label="Primary" class="hidden items-center gap-6 md:flex">
+    <nav aria-label="Primary" class="hidden items-center gap-1 md:flex">
       {
         navItems.map((item) => (
           <a
             href={item.href}
             aria-current={item.active ? 'page' : undefined}
             class:list={[
-              'font-legend text-xs tracking-[0.1em] uppercase transition-colors',
-              item.active ? 'text-vcr-amber' : 'text-legend-dim hover:text-legend',
+              'px-2.5 py-1 text-sm transition-colors',
+              item.active
+                ? 'bg-ink text-desk font-medium'
+                : 'text-ink hover:bg-ink hover:text-desk',
             ]}
           >
             {item.label}
@@ -66,52 +59,53 @@ const navItems = [
         href={GITHUB_REPO_URL}
         target="_blank"
         rel="noopener noreferrer"
-        class="font-legend text-xs tracking-[0.1em] uppercase text-legend-dim transition-colors hover:text-legend"
+        class="px-2.5 py-1 text-sm text-ink transition-colors hover:bg-ink hover:text-desk"
       >
         GitHub
       </a>
     </nav>
 
-    <div class="flex items-center gap-2">
-      <a href={`${withBase('/')}#download`} class="vcr-key vcr-key-primary text-xs">
-        Download
-      </a>
-
-      <details class="relative md:hidden" data-mobile-menu>
-        <summary class="vcr-key list-none text-xs [&::-webkit-details-marker]:hidden" aria-label="Navigation menu">
-          Menu
-        </summary>
-        <nav
-          aria-label="Mobile"
-          class="vcr-faceplate absolute right-0 mt-2 flex w-48 flex-col gap-1 p-2 shadow-xl"
+    <details class="relative md:hidden" data-mobile-menu>
+      <summary
+        class="bit-btn list-none px-2.5 py-1 text-xs [&::-webkit-details-marker]:hidden"
+        aria-label="Navigation menu"
+      >
+        Menu
+      </summary>
+      <nav
+        aria-label="Mobile"
+        class="bit-window absolute right-0 mt-2 flex w-44 flex-col p-1"
+      >
+        {
+          navItems.map((item) => (
+            <a
+              href={item.href}
+              aria-current={item.active ? 'page' : undefined}
+              class:list={[
+                'px-3 py-2 text-sm',
+                item.active ? 'bg-ink text-desk font-medium' : 'text-ink hover:bg-ink hover:text-desk',
+              ]}
+            >
+              {item.label}
+            </a>
+          ))
+        }
+        <a
+          href={`${withBase('/')}#download`}
+          class="px-3 py-2 text-sm text-ink hover:bg-ink hover:text-desk"
         >
-          {
-            navItems.map((item) => (
-              <a
-                href={item.href}
-                aria-current={item.active ? 'page' : undefined}
-                class:list={[
-                  'rounded px-3 py-2 font-legend text-xs tracking-[0.1em] uppercase transition-colors',
-                  item.active
-                    ? 'bg-chassis-deep text-vcr-amber'
-                    : 'text-legend hover:bg-chassis-deep',
-                ]}
-              >
-                {item.label}
-              </a>
-            ))
-          }
-          <a
-            href={GITHUB_REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="rounded px-3 py-2 font-legend text-xs tracking-[0.1em] uppercase text-legend-dim hover:bg-chassis-deep hover:text-legend"
-          >
-            GitHub
-          </a>
-        </nav>
-      </details>
-    </div>
+          Download
+        </a>
+        <a
+          href={GITHUB_REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="border-t border-rule px-3 py-2 text-sm text-ink hover:bg-ink hover:text-desk"
+        >
+          GitHub
+        </a>
+      </nav>
+    </details>
   </div>
 </header>
 

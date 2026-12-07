@@ -10,13 +10,23 @@ interface Props {
   ogImage?: string;
   ogType?: 'website' | 'article';
   publishedTime?: string;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
 
-const { title, description, ogImage, ogType = 'website', publishedTime } = Astro.props;
+const {
+  title,
+  description,
+  ogImage = withBase('/og-longplay.jpg'),
+  ogType = 'website',
+  publishedTime,
+  jsonLd,
+} = Astro.props;
+
 const currentPath = Astro.url.pathname;
 const faviconUrl = withBase('/favicon.svg');
 const canonicalUrl = Astro.site ? new URL(Astro.url.pathname, Astro.site) : undefined;
 const ogImageUrl = ogImage && Astro.site ? new URL(ogImage, Astro.site) : undefined;
+const structuredDataList = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
 
 <!doctype html>
@@ -25,7 +35,7 @@ const ogImageUrl = ogImage && Astro.site ? new URL(ogImage, Astro.site) : undefi
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
-    <meta name="theme-color" content="#101213" />
+    <meta name="theme-color" content="#090a0b" />
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
     <meta property="og:site_name" content="Longplay" />
     <meta property="og:type" content={ogType} />
@@ -37,11 +47,24 @@ const ogImageUrl = ogImage && Astro.site ? new URL(ogImage, Astro.site) : undefi
     <meta name="twitter:card" content={ogImageUrl ? 'summary_large_image' : 'summary'} />
     <link rel="icon" type="image/svg+xml" href={faviconUrl} />
     <title>{title}</title>
+    {
+      structuredDataList.map((schema) => (
+        <script is:inline type="application/ld+json" set:html={JSON.stringify(schema)} />
+      ))
+    }
   </head>
-  <body class="flex min-h-screen flex-col bg-chassis-deep text-legend antialiased selection:bg-selection selection:text-white">
+  <body class="bit-desktop flex min-h-screen flex-col overflow-x-clip text-ink antialiased">
+    <!--
+      THESIS: Dark Mode One-Bit Desktop Split Inspector Desk: crisp 1px monochrome window chrome over a stippled dark plane, refusing dark SaaS bento cards and neon glows.
+      OWN-WORLD: #090a0b matte black ground, #ecece8 chalk-white 1px window frames, classic pinstripe title bars, ordered 1-bit stipple dithers, inverted white CTAs, and full-color real app screenshots in 1px bezels.
+      STORY: Visitors see the VHS shelf and zero-lock-in MKV promise in one calm glance, unfold WindowShade inspector palettes for technical depth, and download the macOS release.
+      FIRST VIEWPORT: Sticky 1px menu bar over a 60/40 split desk: left showcase window with headline, 1-line pitch, inverted DOWNLOAD FOR MACOS button, and hero-library.jpg; right inspector rail with Inside .mkv open and feature palettes collapsed.
+      FORM: Dark Mode One-Bit Desktop (medium-native-one-bit-desktop, user-selected comp-c-split-desk.png, seed 1f95c14f).
+      FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md
+    -->
     <a
       href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 vcr-key vcr-key-primary focus:px-4 focus:py-2"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 bit-btn-primary focus:px-4 focus:py-2"
     >
       Skip to content
     </a>

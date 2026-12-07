@@ -1,68 +1,370 @@
 ---
 import { Image } from 'astro:assets';
 import heroLibrary from '../assets/images/hero-library.jpg';
+import cropSpines from '../assets/images/crop-spines.jpg';
+import cropChaptersInspector from '../assets/images/crop-chapters-inspector.jpg';
+import cropTransportDeck from '../assets/images/crop-transport-deck.jpg';
+import cropDrawer from '../assets/images/crop-drawer.jpg';
+import { GITHUB_REPO_URL } from '../lib/urls';
+
+const folderFiles = [
+  { name: '1999-12-christmas-morning.mkv', size: '2.4 GB', role: 'MKV tape', primary: true },
+  { name: '1999-09-first-day-of-school.mkv', size: '1.1 GB', role: 'MKV tape', primary: false },
+  { name: '1999-07-lake-campfire.mkv', size: '3.1 GB', role: 'MKV tape', primary: false },
+  { name: 'library.db', size: '48 KB', role: 'SQLite catalog', primary: false },
+];
+
+const mkvBreakdown = [
+  {
+    title: 'MKV: The VHS of Today',
+    body: 'Imports convert MP4, MOV, or digitized tape captures into standard MKV without re-encoding whenever possible. Titles, descriptions, chapters, tags, and up to 20 chosen frames live inside the file.',
+  },
+  {
+    title: 'SQLite: Plain Catalog',
+    body: 'Tracks folder locations, album membership, and a rebuildable search cache in one inspectable database file. Delete it and your video notes still survive inside the MKVs.',
+  },
+  {
+    title: 'Zero Lock-In',
+    body: 'Keep your library on an external drive or NAS. Open any clip directly in VLC, IINA, Plex, or Jellyfin—no export step required.',
+  },
+];
 ---
 
-<section class="relative overflow-hidden border-b border-chassis-edge bg-chassis-deep">
-  <div class="mx-auto max-w-6xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-20">
-    <div class="mx-auto max-w-3xl text-center">
-      <div class="mb-5 flex justify-center">
-        <span class="vcr-paper-pill">
-          <span class="h-1.5 w-1.5 rounded-full bg-vcr-green" aria-hidden="true"></span>
-          Open MKV + SQLite · No Lock-In
+<section class="mx-auto max-w-6xl px-4 pt-6 pb-8 sm:px-6 sm:pt-10 sm:pb-10">
+  <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+    <!-- Left Column (~60%): Primary Showcase Window -->
+    <div class="bit-window lg:col-span-7">
+      <div class="bit-titlebar">
+        <span class="bit-close-box" aria-hidden="true">
+          <svg class="h-2.5 w-2.5" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.25">
+            <path d="M2 2l6 6M8 2l-6 6" />
+          </svg>
         </span>
+        <span class="bit-titlebar-label">Longplay — Home Video Library</span>
+        <span class="h-4 w-4 shrink-0" aria-hidden="true"></span>
       </div>
 
-      <h1 class="font-legend text-4xl leading-[1.08] tracking-wide text-legend sm:text-5xl md:text-6xl">
-        A shelf for your home movies.<br />
-        <span class="text-vcr-amber">Files that stay yours.</span>
-      </h1>
+      <div class="p-6 sm:p-8">
+        <h1 class="font-display text-4xl leading-[0.98] font-bold tracking-[-0.01em] uppercase text-ink sm:text-5xl md:text-[3.4rem]">
+          A shelf for your<br />home movies.
+        </h1>
 
-      <p class="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-legend-dim sm:text-lg">
-        VHS was dependable until the magnetic tape started to fade. Longplay helps you organize digitized family recordings into the VHS of today: ordinary MKV files in a folder you choose, with a plain SQLite catalog beside them. No cloud lock-in, no proprietary vault, and nothing to export if you switch apps later.
-      </p>
+        <p class="mt-4 max-w-lg text-base leading-relaxed text-ink-dim">
+          A cross-platform, offline home video library for macOS, Windows, and Linux. Organize digitized VHS, Hi8, MiniDV, and camcorder tapes into standard <code class="border border-rule bg-surface px-1 py-0.5 font-mono text-xs text-ink">.mkv</code> files with chapters, tags, and artwork stored inside—on your computer, external drive, or NAS.
+        </p>
 
-      <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
-        <a href="#download" class="vcr-key vcr-key-primary px-6 py-3 text-sm">
-          Download for macOS
-        </a>
-        <a href="#portability" class="vcr-key px-5 py-3 text-sm">
-          How Your Files Stay Portable
-        </a>
-      </div>
-
-      <p class="mt-4 font-legend text-xs tracking-[0.06em] uppercase text-legend-dim">
-        Free &amp; open source · Apple Silicon macOS bundle · Source builds for Windows &amp; Linux
-      </p>
-    </div>
-
-    <figure class="mt-12">
-      <div class="vcr-faceplate p-2 sm:p-3">
-        <div class="mb-2 flex items-center justify-between px-2 py-1">
-          <div class="flex items-center gap-2">
-            <span class="inline-block h-2 w-2 rounded-full bg-vcr-red-led shadow-[0_0_6px_var(--color-vcr-red-led)]" aria-hidden="true"></span>
-            <span class="vcr-legend-label">Library Deck · Shelf View</span>
-          </div>
-          <span class="vcr-glass px-2.5 py-0.5 font-segment text-xs tracking-wider text-vcr-amber" aria-hidden="true">
-            1999
-          </span>
+        <div class="mt-6 flex flex-wrap items-center gap-4">
+          <a href="#download" class="bit-btn-primary">
+            Download for macOS
+          </a>
+          <p class="font-mono text-xs leading-snug text-ink-muted">
+            Free &amp; open source · Cross-platform<br />
+            Windows &amp; Linux pre-built coming soon (source available now)
+          </p>
         </div>
 
-        <div class="overflow-hidden rounded border border-chassis-edge bg-glass">
+        <div class="mt-7 border border-ink bg-desk">
           <Image
             src={heroLibrary}
             alt="Longplay desktop app showing a chronological shelf of VHS tapes with handwritten labels, month markers, and a left sidebar with search and family albums"
-            widths={[800, 1280, 1920]}
-            sizes="(max-width: 768px) 100vw, 1120px"
+            widths={[720, 1120, 1600]}
+            sizes="(max-width: 1024px) 100vw, 640px"
             loading="eager"
             fetchpriority="high"
             class="block h-auto w-full"
           />
         </div>
       </div>
-      <figcaption class="mt-3 text-center text-xs text-legend-dim">
-        Sample library shown. Every tape on the shelf is a regular <code class="rounded bg-chassis-raised px-1.5 py-0.5 text-legend">.mkv</code> file sitting in a folder on your drive.
-      </figcaption>
-    </figure>
+    </div>
+
+    <!-- Right Column (~40%): Stacked Collapsible 1-Bit Inspector Palettes (one open at a time, uniform height) -->
+    <aside class="min-w-0 space-y-4 lg:col-span-5" aria-label="Feature and portability inspectors" data-crt-accordion>
+      <!-- Palette 1: Inside .mkv (Open by default) -->
+      <details id="portability" class="bit-shade" open>
+        <summary>
+          <span class="bit-shade-title flex items-center gap-2">
+            <span class="bit-caret font-mono text-xs" aria-hidden="true">&#9656;</span>
+            <span>Inside .mkv — Portable Files</span>
+          </span>
+          <span class="bit-shade-toggle" aria-hidden="true">
+            <span class="bit-shade-plus">[+]</span>
+            <span class="bit-shade-minus">[-]</span>
+          </span>
+        </summary>
+
+        <div class="bit-shade-body">
+          <div class="bit-shade-inner p-5">
+            <p class="mb-3.5 text-xs leading-relaxed text-ink-dim">
+              Matroska (<code class="border border-rule bg-surface px-1 py-0.5 font-mono text-[11px] text-ink">.mkv</code>) is an open, future-proof video standard that stores your notes, chapters, and frames right inside the file—so any player can read your archive decades from now.
+            </p>
+
+            <!-- 1-Bit MKV Container Diagram -->
+            <div class="border border-ink bg-desk">
+              <div class="flex items-center justify-between border-b border-ink px-3 py-1.5 font-mono text-xs text-ink">
+                <span>movie.mkv</span>
+                <span class="text-[11px] text-ink-muted">Matroska</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5 p-3">
+                <!-- Tile 1: Video (50% dither) -->
+                <div class="bit-dither-50 flex flex-col items-center justify-center gap-1.5 border border-ink px-2.5 py-3.5 text-center">
+                  <svg class="h-5 w-5 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" />
+                    <path d="M7 4v16M17 4v16M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4" />
+                  </svg>
+                  <span class="bg-desk px-1.5 py-0.5 text-xs font-medium text-ink">Video &amp; Audio</span>
+                </div>
+
+                <!-- Tile 2: Title & Notes -->
+                <div class="flex flex-col items-center justify-center gap-1.5 border border-ink bg-window px-2.5 py-3.5 text-center">
+                  <svg class="h-5 w-5 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M4 6h10l6 6-6 6H4V6z" />
+                    <circle cx="9" cy="12" r="1.5" fill="currentColor" />
+                  </svg>
+                  <span class="text-xs font-medium text-ink">Title &amp; Tags</span>
+                </div>
+
+                <!-- Tile 3: Chapters (stepped stack) -->
+                <div class="flex flex-col items-center justify-center gap-1.5 border border-ink bg-window px-2.5 py-3.5 text-center shadow-[3px_3px_0_0_#090a0b,4px_4px_0_0_#ecece8]">
+                  <svg class="h-5 w-5 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M6 4h12v16l-6-4-6 4V4z" />
+                  </svg>
+                  <span class="text-xs font-medium text-ink">Chapters</span>
+                </div>
+
+                <!-- Tile 4: Thumbnails (50% dither) -->
+                <div class="bit-dither-50 flex flex-col items-center justify-center gap-1.5 border border-ink px-2.5 py-3.5 text-center">
+                  <svg class="h-5 w-5 text-ink" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <rect x="3" y="5" width="18" height="14" />
+                    <circle cx="8.5" cy="9.5" r="1.5" fill="currentColor" />
+                    <path d="M4 17l5-5 4 4 3-3 4 4" />
+                  </svg>
+                  <span class="bg-desk px-1.5 py-0.5 text-xs font-medium text-ink">Thumbnails</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Nested disclosure for full folder & SQLite proof -->
+            <details class="group mt-3.5 border-t border-rule pt-3">
+              <summary class="cursor-pointer list-none font-mono text-xs text-ink hover:bg-ink hover:text-desk px-1.5 py-1 [&::-webkit-details-marker]:hidden">
+                <span class="group-open:hidden" aria-hidden="true">&#9656;</span>
+                <span class="hidden group-open:inline" aria-hidden="true">&#9662;</span>
+                {' '}Inspect folder layout &amp; SQLite catalog
+              </summary>
+
+              <div class="mt-3 space-y-3">
+                <div class="border border-rule bg-desk p-3">
+                  <p class="break-all font-mono text-[11px] text-ink-muted">
+                    /Volumes/FamilyArchive/Videos/
+                  </p>
+                  <ul class="mt-2 space-y-1.5 font-mono text-xs" aria-label="Example library folder contents">
+                    {
+                      folderFiles.map((file) => (
+                        <li
+                          class:list={[
+                            'flex items-center justify-between gap-2 border px-2 py-1.5',
+                            file.primary
+                              ? 'border-ink bg-ink text-desk font-medium'
+                              : 'border-rule text-ink-dim',
+                          ]}
+                        >
+                          <span class="min-w-0 truncate">{file.name}</span>
+                          <span class="shrink-0 text-[11px] opacity-80">{file.role}</span>
+                        </li>
+                      ))
+                    }
+                  </ul>
+                </div>
+
+                <div class="space-y-2.5 text-xs leading-relaxed text-ink-dim">
+                  {
+                    mkvBreakdown.map((item) => (
+                      <div class="border-l border-ink pl-3">
+                        <p class="font-medium text-ink">{item.title}</p>
+                        <p class="mt-0.5">{item.body}</p>
+                      </div>
+                    ))
+                  }
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+      </details>
+
+      <!-- Palette 2: Tape Shelf & Previews -->
+      <details id="features" class="bit-shade">
+        <summary>
+          <span class="bit-shade-title flex items-center gap-2">
+            <span class="bit-caret font-mono text-xs" aria-hidden="true">&#9656;</span>
+            <span>Tape Shelf &amp; Previews</span>
+          </span>
+          <span class="bit-shade-toggle" aria-hidden="true">
+            <span class="bit-shade-plus">[+]</span>
+            <span class="bit-shade-minus">[-]</span>
+          </span>
+        </summary>
+
+        <div class="bit-shade-body">
+          <div class="bit-shade-inner space-y-3.5 p-5">
+            <div class="h-40 overflow-hidden border border-ink bg-desk">
+              <Image
+                src={cropSpines}
+                alt="Zoomed-in view of stacked VHS tape spines with handwritten labels under a December 1999 month marker"
+                widths={[480, 800]}
+                sizes="(max-width: 1024px) 100vw, 440px"
+                class="block h-full w-full object-cover object-center"
+              />
+            </div>
+            <p class="text-sm leading-relaxed text-ink-dim">
+              Videos stack chronologically by month and year like real VHS spines. Move your pointer across any spine to scrub a 20-frame preview before pressing play.
+            </p>
+            <ul class="space-y-1.5 border-t border-rule pt-3 text-xs text-ink-dim">
+              <li>&#9642; Chronological stack with floating month marker and running times</li>
+              <li>&#9642; Handwritten tape labels written directly into MKV metadata</li>
+              <li>&#9642; Full keyboard navigation from shelf to playback</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+
+      <!-- Palette 3: Chapters & Moments (tightly cropped to chapter markers & inspector, same height as others) -->
+      <details class="bit-shade">
+        <summary>
+          <span class="bit-shade-title flex items-center gap-2">
+            <span class="bit-caret font-mono text-xs" aria-hidden="true">&#9656;</span>
+            <span>Chapters, Moments &amp; Tags</span>
+          </span>
+          <span class="bit-shade-toggle" aria-hidden="true">
+            <span class="bit-shade-plus">[+]</span>
+            <span class="bit-shade-minus">[-]</span>
+          </span>
+        </summary>
+
+        <div class="bit-shade-body">
+          <div class="bit-shade-inner space-y-3.5 p-5">
+            <div class="grid h-40 grid-cols-12 gap-2.5">
+              <div class="col-span-7 h-full overflow-hidden border border-ink bg-desk">
+                <Image
+                  src={cropTransportDeck}
+                  alt="Zoomed-in chaptered scrub bar with chapter markers, amber digital time counter, and Moment button"
+                  widths={[360, 640]}
+                  sizes="(max-width: 1024px) 60vw, 260px"
+                  class="block h-full w-full object-cover object-left"
+                />
+              </div>
+              <div class="col-span-5 h-full overflow-hidden border border-ink bg-desk">
+                <Image
+                  src={cropChaptersInspector}
+                  alt="Cropped chapter and tag inspector listing timestamps, chapter titles, and Tags tab"
+                  widths={[240, 420]}
+                  sizes="(max-width: 1024px) 40vw, 180px"
+                  class="block h-full w-full object-cover object-top"
+                />
+              </div>
+            </div>
+            <p class="text-sm leading-relaxed text-ink-dim">
+              Watch a two-hour tape normally, press <kbd class="border border-ink px-1 py-0.5 font-mono text-xs text-ink">C</kbd> for a chapter or <kbd class="border border-ink px-1 py-0.5 font-mono text-xs text-ink">M</kbd> for a moment, add tags, and click Save.
+            </p>
+            <ul class="space-y-1.5 border-t border-rule pt-3 text-xs text-ink-dim">
+              <li>&#9642; Chaptered scrub bar jumps straight to any marked scene</li>
+              <li>&#9642; Capture up to 20 favorite frames stored inside the MKV</li>
+              <li>&#9642; Explicit Save and Revert controls prevent accidental edits</li>
+            </ul>
+          </div>
+        </div>
+      </details>
+
+      <!-- Palette 4: Search, Albums & Light Editing -->
+      <details class="bit-shade">
+        <summary>
+          <span class="bit-shade-title flex items-center gap-2">
+            <span class="bit-caret font-mono text-xs" aria-hidden="true">&#9656;</span>
+            <span>Search, Albums &amp; Light Editing</span>
+          </span>
+          <span class="bit-shade-toggle" aria-hidden="true">
+            <span class="bit-shade-plus">[+]</span>
+            <span class="bit-shade-minus">[-]</span>
+          </span>
+        </summary>
+
+        <div class="bit-shade-body">
+          <div class="bit-shade-inner space-y-3.5 p-5">
+            <div class="flex flex-col gap-3.5 sm:flex-row sm:items-start">
+              <div class="h-36 w-full shrink-0 overflow-hidden border border-ink bg-desk sm:w-36">
+                <Image
+                  src={cropDrawer}
+                  alt="Left sidebar showing Search memories input, All videos count, and Albums list"
+                  widths={[240, 400]}
+                  sizes="144px"
+                  class="block h-full w-full object-cover object-top"
+                />
+              </div>
+              <div class="space-y-2 text-sm leading-relaxed text-ink-dim">
+                <p>
+                  Search descriptions, chapter titles, and tags—matching chapters jump directly to the scene.
+                </p>
+                <p>
+                  Group tapes into albums without duplicating gigabytes, and trim, split, or merge clips while keeping originals untouched.
+                </p>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 gap-2.5 border-t border-rule pt-3 text-xs sm:grid-cols-2">
+              <div class="border border-rule p-2.5">
+                <p class="font-mono text-ink">Stream Copy First</p>
+                <p class="mt-1 text-ink-dim">Cuts and joins copy streams without re-encoding whenever possible.</p>
+              </div>
+              <div class="border border-rule p-2.5">
+                <p class="font-mono text-ink">Background Jobs</p>
+                <p class="mt-1 text-ink-dim">Imports and renders queue in the Activity drawer while you browse.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Palette 5: Releases & Build Notes -->
+      <details class="bit-shade">
+        <summary>
+          <span class="bit-shade-title flex items-center gap-2">
+            <span class="bit-caret font-mono text-xs" aria-hidden="true">&#9656;</span>
+            <span>Releases &amp; Build Notes</span>
+          </span>
+          <span class="bit-shade-toggle" aria-hidden="true">
+            <span class="bit-shade-plus">[+]</span>
+            <span class="bit-shade-minus">[-]</span>
+          </span>
+        </summary>
+
+        <div class="bit-shade-body">
+          <div class="bit-shade-inner space-y-3.5 p-5 text-sm leading-relaxed text-ink-dim">
+            <p>
+              Longplay is cross-platform (macOS, Windows, and Linux). The pre-built Apple Silicon macOS bundle (<strong class="text-ink">macOS 15+</strong>) ships self-contained with .NET, FFmpeg, MKVToolNix, and LibVLC included—plus automatic updates via GitHub Releases.
+            </p>
+            <p class="text-xs">
+              Pre-built Windows and Linux installers are coming soon—you can grab the source code and build your own today with the .NET 10 SDK.
+            </p>
+            <div class="flex flex-wrap items-center gap-3 border-t border-rule pt-3">
+              <a href="#download" class="bit-btn">
+                View Releases &amp; Download
+              </a>
+              <a
+                href={`${GITHUB_REPO_URL}/blob/main/DEVELOPMENT.md#build-and-run`}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-xs text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
+              >
+                Build guide →
+              </a>
+            </div>
+          </div>
+        </div>
+      </details>
+    </aside>
   </div>
 </section>
+
+<script>
+  import { initCrtAccordions } from '../lib/crtAccordion';
+  initCrtAccordions();
+</script>
