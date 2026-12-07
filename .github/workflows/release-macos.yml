@@ -74,7 +74,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dotnet test HomeVideoLibrary.sln
+          dotnet build HomeVideoLibrary.sln -c Release
+          # Run test assemblies sequentially so FFmpeg media tests do not starve UI frame-budget/animation tests.
+          dotnet test tests/HomeVideoLibrary.UI.Tests -c Release --no-build
+          dotnet test tests/HomeVideoLibrary.Desktop.UiTests -c Release --no-build
+          dotnet test tests/HomeVideoLibrary.Tests -c Release --no-build
 
       - name: Install Velopack CLI (vpk)
         shell: bash
