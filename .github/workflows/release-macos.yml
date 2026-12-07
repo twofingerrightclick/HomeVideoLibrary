@@ -25,10 +25,8 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       AVALONIA_TELEMETRY_OPTOUT: '1'
-      INPUT_VERSION: ${{ inputs.version }}
-      INPUT_PUBLISH: ${{ inputs.publish }}
-      RELEASES_DIR: ${{ runner.temp }}/velopack-releases
-      VERIFY_DIR: ${{ runner.temp }}/velopack-verify
+      INPUT_VERSION: ${{ github.event.inputs.version }}
+      INPUT_PUBLISH: ${{ github.event.inputs.publish }}
 
     steps:
       - name: Checkout
@@ -92,6 +90,7 @@ jobs:
           IS_PRE: ${{ steps.version.outputs.pre }}
         run: |
           set -euo pipefail
+          RELEASES_DIR="${RUNNER_TEMP}/velopack-releases"
           mkdir -p "$RELEASES_DIR"
           args=(
             download github
@@ -112,7 +111,6 @@ jobs:
         shell: bash
         env:
           HVL_VERSION: ${{ steps.version.outputs.value }}
-          HVL_RELEASES_DIR: ${{ env.RELEASES_DIR }}
           HVL_BUILD_NUMBER: ${{ github.run_number }}
           APPLE_SIGN_APP_IDENTITY: ${{ secrets.APPLE_SIGN_APP_IDENTITY }}
           APPLE_SIGN_INSTALL_IDENTITY: ${{ secrets.APPLE_SIGN_INSTALL_IDENTITY }}
@@ -120,12 +118,14 @@ jobs:
           APPLE_NOTARY_PROFILE: ${{ secrets.APPLE_NOTARY_PROFILE }}
         run: |
           set -euo pipefail
-          bash scripts/package-macos-velopack.sh "$HVL_VERSION"
+          HVL_RELEASES_DIR="${RUNNER_TEMP}/velopack-releases" bash scripts/package-macos-velopack.sh "$HVL_VERSION"
 
       - name: Verify signature and smoke-test final Velopack macOS bundle
         shell: bash
         run: |
           set -euo pipefail
+          RELEASES_DIR="${RUNNER_TEMP}/velopack-releases"
+          VERIFY_DIR="${RUNNER_TEMP}/velopack-verify"
           rm -rf "$VERIFY_DIR"
           mkdir -p "$VERIFY_DIR"
           portable_zip="$(find "$RELEASES_DIR" -maxdepth 1 -name '*-Portable.zip' | head -n 1)"
@@ -151,6 +151,7 @@ jobs:
           APPLE_SIGN_APP_IDENTITY: ${{ secrets.APPLE_SIGN_APP_IDENTITY }}
         run: |
           set -euo pipefail
+          RELEASES_DIR="${RUNNER_TEMP}/velopack-releases"
           args=(
             upload github
             --repoUrl "https://github.com/${GITHUB_REPOSITORY}"
