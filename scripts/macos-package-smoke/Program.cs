@@ -41,7 +41,7 @@ internal static class Program
         Require(import.Outcome == ImportOutcome.Imported, "MP4 import did not complete.");
         var sourceHashAfterImport = SHA256.HashData(await File.ReadAllBytesAsync(source));
         Require(sourceHash.SequenceEqual(sourceHashAfterImport), "Import modified the source.");
-        var video = import.Video;
+        var video = import.Video ?? throw new InvalidOperationException("MP4 import did not return a video.");
         var path = catalog.GetVideoPath(video.RelativePath);
         var probe = await ToolAsync(tools.Ffprobe, "-v", "error", "-show_entries", "format=format_name,duration", "-of", "json", path);
         Require(probe.Contains("matroska", StringComparison.Ordinal), "Imported output is not MKV.");
