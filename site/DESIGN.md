@@ -145,8 +145,8 @@ Strictly `0px` sharp corners on every window, button, title bar, input, diagram 
 - **Expanded State:** Header transitions to horizontal pinstripes with `[-]` toggle box and reveals the 1px-bordered content body underneath.
 
 ### Hero Television
-- **Cabinet:** 1-bit drawing in page chrome: `1px` chalk outline, 50% dither, pinstripe speaker, antenna and feet.
-- **Screen:** The only rounded shape on the site, because it depicts a picture tube. A WebGL canvas draws the app recording with slight curvature, faint scanlines and the CRT beam switch-on used by the WindowShade palettes. Keep the curvature low enough to read the app's text.
+- **Cabinet:** The only rounded shape on the site, because it depicts an object. `1px` chalk outline, 50% dither, pinstripe speaker, antenna and feet.
+- **Screen:** Rounded to follow the cabinet. A WebGL canvas draws the app recording with slight curvature, faint scanlines and the CRT beam switch-on used by the WindowShade palettes. Keep the curvature low enough to read the app's text.
 - **Controls:** Play/Pause and Full screen; full screen shows the flat original.
 
 ### Navigation
