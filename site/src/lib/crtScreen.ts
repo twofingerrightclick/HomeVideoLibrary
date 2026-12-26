@@ -21,7 +21,7 @@ out vec4 color;
 
 void main() {
   // Bulge: the further along one axis, the more the other bends outwards.
-  vec2 p = point * (1.0 + vec2(0.035, 0.05) * point.yx * point.yx);
+  vec2 p = point * (1.0 + vec2(0.018, 0.025) * point.yx * point.yx);
   float edge = 1.0 - smoothstep(0.985, 1.0, max(abs(p.x), abs(p.y)));
 
   // Switching on: a beam spreads sideways, then opens into the picture.
