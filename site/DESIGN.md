@@ -144,6 +144,11 @@ Strictly `0px` sharp corners on every window, button, title bar, input, diagram 
 - **Collapsed State:** Single-row `1px solid #ecece8` header bar showing `▸`, title, and `[+]` toggle box; inverts on hover.
 - **Expanded State:** Header transitions to horizontal pinstripes with `[-]` toggle box and reveals the 1px-bordered content body underneath.
 
+### Hero Television
+- **Cabinet:** 1-bit drawing in page chrome: `1px` chalk outline, 50% dither, pinstripe speaker, antenna and feet.
+- **Screen:** The only rounded shape on the site, because it depicts a picture tube. A WebGL canvas draws the app recording with slight curvature, faint scanlines and the CRT beam switch-on used by the WindowShade palettes. Keep the curvature low enough to read the app's text.
+- **Controls:** Play/Pause and Full screen; full screen shows the flat original.
+
 ### Navigation
 - **Top Menu Bar:** Sticky `44px` (`h-11`) bar on `#090a0b` with `1px solid #ecece8` bottom border. Left: 1-bit VHS mark + `Longplay`. Right: `Blog`, `About`, `Terms`, `GitHub` (each inverts on hover/active). Mobile collapses into a `Menu` `<details>` dropdown window with Escape and outside-click dismissal.
 

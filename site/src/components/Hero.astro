@@ -1,14 +1,11 @@
 ---
-import { Image, getImage } from 'astro:assets';
-import heroDemo from '../assets/videos/hero-demo.mp4';
-import heroDemoPoster from '../assets/images/hero-demo-poster.jpg';
+import { Image } from 'astro:assets';
+import HeroTv from './HeroTv.astro';
 import cropSpines from '../assets/images/crop-spines.jpg';
 import cropChaptersInspector from '../assets/images/crop-chapters-inspector.jpg';
 import cropTransportDeck from '../assets/images/crop-transport-deck.jpg';
 import cropDrawer from '../assets/images/crop-drawer.jpg';
 import { GITHUB_REPO_URL } from '../lib/urls';
-
-const poster = await getImage({ src: heroDemoPoster, format: 'webp', quality: 80 });
 
 const folderFiles = [
   { name: '1999-12-christmas-morning.mkv', size: '2.4 GB', role: 'MKV tape', primary: true },
@@ -66,21 +63,8 @@ const mkvBreakdown = [
           </p>
         </div>
 
-        <div class="mt-7 border border-ink bg-desk">
-          <video
-            data-hero-demo
-            src={heroDemo}
-            poster={poster.src}
-            width={heroDemoPoster.width}
-            height={heroDemoPoster.height}
-            aria-label="Silent screen recording of Longplay: taking a VHS tape off the shelf, moving across it to preview scenes, then playing it and browsing its chapters and moments"
-            controls
-            muted
-            loop
-            playsinline
-            preload="none"
-            class="block h-auto w-full"
-          ></video>
+        <div class="mt-5">
+          <HeroTv />
         </div>
       </div>
     </div>
@@ -374,7 +358,5 @@ const mkvBreakdown = [
 
 <script>
   import { initCrtAccordions } from '../lib/crtAccordion';
-  import { initHeroDemo } from '../lib/heroDemo';
   initCrtAccordions();
-  initHeroDemo();
 </script>
