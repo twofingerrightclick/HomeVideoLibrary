@@ -9,7 +9,8 @@
              xmlns:vlc="clr-namespace:LibVLCSharp.Avalonia;assembly=LibVLCSharp.Avalonia"
              x:Class="HomeVideoLibrary.Desktop.Views.VideoPage.VideoPageView"
              x:DataType="vp:VideoPageViewModel"
-             Focusable="True">
+             Focusable="True" FocusAdorner="{x:Null}">
+  <!-- The page takes focus so its shortcuts work, but shows no ring: that would outline the whole window. -->
   <!--
     Nothing Avalonia draws may overlap the native video surface in this window: it would be hidden under it. What has
     to appear over the video (the fullscreen controls, the double-click target) lives in VideoOverlayWindow, a transparent

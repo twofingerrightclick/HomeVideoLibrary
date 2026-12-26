@@ -28,7 +28,7 @@ public sealed class TrashKeyTests : IDisposable
         {
             var id = Guid.NewGuid();
             var video = new LibraryVideo(id, LibraryPaths.VideoRelativePath(id), $"tape {index}", TimeSpan.FromMinutes(1), DateTimeOffset.UtcNow,
-                new DateTimeOffset(2000 - index, 1, 1, 0, 0, 0, TimeSpan.Zero));
+                new DateTimeOffset(1990 + index, 1, 1, 0, 0, 0, TimeSpan.Zero));
             await File.WriteAllTextAsync(catalog.GetVideoPath(video.RelativePath), "placeholder");
             await catalog.AddAsync(video);
             videos.Add(id);
@@ -159,6 +159,7 @@ public sealed class TrashKeyTests : IDisposable
         public Task<LeaveChoice> AskLeaveAsync(string title, string? cannotSave) => Task.FromResult(LeaveChoice.KeepEditing);
         public Task ShowErrorAsync(string title, string message) => Task.CompletedTask;
         public Task<PickedFiles> PickVideosAsync() => Task.FromResult(PickedFiles.None);
+        public Task<ExistingLibraryChoice> AskExistingLibraryAsync(string library, bool canCreateAnother) => Task.FromResult(ExistingLibraryChoice.Cancel);
         public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(null);
         public Task ShowSettingsAsync(SettingsViewModel settings) => Task.CompletedTask;
     }

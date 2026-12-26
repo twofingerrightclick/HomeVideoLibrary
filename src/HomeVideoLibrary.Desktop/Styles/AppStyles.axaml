@@ -67,6 +67,14 @@
   <Setter Property="Padding" Value="12,8"/>
  </Style>
 
+ <!-- The count of just imported tapes, lit in the blue they glow with. -->
+ <Style Selector="Border.newVideos">
+  <Setter Property="Background" Value="{DynamicResource Vcr.Brush.New.Ghost}"/>
+  <Setter Property="BoxShadow" Value="{DynamicResource Vcr.Shadow.Popup}"/>
+  <Setter Property="CornerRadius" Value="{DynamicResource Vcr.Radius.Field}"/>
+  <Setter Property="Padding" Value="10,3,4,3"/>
+ </Style>
+
  <!-- Hairline beside a month divider. -->
  <Style Selector="Border.rule">
   <Setter Property="Height" Value="1"/>

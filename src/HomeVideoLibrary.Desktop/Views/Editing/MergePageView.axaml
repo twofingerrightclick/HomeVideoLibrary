@@ -4,7 +4,7 @@
              xmlns:vm="using:HomeVideoLibrary.Desktop.ViewModels.Editing"
              xmlns:jobs="using:HomeVideoLibrary.Desktop.ViewModels"
              xmlns:local="using:HomeVideoLibrary.Desktop.Views.Editing"
-             x:Class="HomeVideoLibrary.Desktop.Views.Editing.MergePageView" x:DataType="vm:MergePageViewModel" Focusable="True">
+             x:Class="HomeVideoLibrary.Desktop.Views.Editing.MergePageView" x:DataType="vm:MergePageViewModel" Focusable="True" FocusAdorner="{x:Null}">
  <UserControl.Styles>
   <Style Selector="TextBlock.pending">
    <Setter Property="Opacity" Value="0.55"/>

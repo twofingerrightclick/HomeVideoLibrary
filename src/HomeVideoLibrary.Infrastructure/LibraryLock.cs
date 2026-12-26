@@ -18,6 +18,8 @@ public sealed class LibraryLock : IDisposable
         AcquiredAt = DateTimeOffset.UtcNow;
     }
 
+    public const string FileName = "library.lock";
+
     public LibraryPaths Paths { get; }
 
     /// <summary>When this instance took ownership. Anything in the library's temporary folders written earlier belongs
@@ -30,7 +32,7 @@ public sealed class LibraryLock : IDisposable
     {
         ArgumentNullException.ThrowIfNull(paths);
         Directory.CreateDirectory(paths.CacheDirectory);
-        var path = Path.Combine(paths.CacheDirectory, "library.lock");
+        var path = Path.Combine(paths.CacheDirectory, FileName);
         FileStream file;
         try { file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
         catch (IOException exception)

@@ -21,7 +21,7 @@ public sealed record SearchHit(VideoRecord Video, VideoChapterRecord? Chapter = 
 /// description, tags, displayed recording year and chapter text, and all words must match. <c>"a phrase"</c> matches as a substring, and
 /// <c>tag:name</c> or <c>tag:"two words"</c> requires a tag (video or chapter) matching by <see cref="TagRules.MatchesPrefix"/>,
 /// the rule tag suggestions use. Phrases never span two fields. When no video matches every word as a prefix, words are
-/// retried as substrings. A query without any searchable text filters nothing. Results are newest first.</remarks>
+/// retried as substrings. A query without any searchable text filters nothing. Results are oldest first.</remarks>
 public static partial class LibrarySearch
 {
     private const int MaxTokens = 32;

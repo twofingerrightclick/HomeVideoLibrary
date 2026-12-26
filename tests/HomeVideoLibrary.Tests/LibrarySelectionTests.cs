@@ -18,7 +18,7 @@ public sealed class LibrarySelectionTests : IDisposable
     private async Task<(MainWindowViewModel ViewModel, LibraryVideo[] Videos)> OpenAsync(params string[] names)
     {
         var catalog = await CreateCatalogAsync(Path.Combine(_root, "library"));
-        var videos = await AddVideosAsync(catalog, names.Select((name, index) => (name, (DateTimeOffset?)new DateTimeOffset(2000 - index, 1, 1, 0, 0, 0, TimeSpan.Zero))));
+        var videos = await AddVideosAsync(catalog, names.Select((name, index) => (name, (DateTimeOffset?)new DateTimeOffset(1990 + index, 1, 1, 0, 0, 0, TimeSpan.Zero))));
         for (var index = 0; index < videos.Length; index++)
             _files.Set(catalog.GetVideoPath(videos[index].RelativePath), VideoMetadata.Empty with { Description = names[index] });
         var viewModel = new MainWindowViewModel(new MainWindowDependencies
@@ -139,13 +139,13 @@ public sealed class LibrarySelectionTests : IDisposable
         vm.Shelf.Tapes.CollectionChanged += (_, args) => changes.Add(args.Action);
 
         var catalog = vm.Model!.Catalog;
-        var newest = await AddVideoAsync(catalog, "newest", new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero));
-        await vm.Model.UpsertFromFileAsync(newest);
+        var oldest = await AddVideoAsync(catalog, "oldest", new DateTimeOffset(1989, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        await vm.Model.UpsertFromFileAsync(oldest);
 
         Assert.Equal([System.Collections.Specialized.NotifyCollectionChangedAction.Add], changes);
-        Assert.Equal(newest.Id, vm.Shelf.Tapes[0].Id);
+        Assert.Equal(oldest.Id, vm.Shelf.Tapes[0].Id);
         Assert.Equal(vm.Shelf.Tapes[0].MonthLabel, vm.Shelf.Tapes[0].MonthHeader);
-        Assert.NotNull(vm.Shelf.Tapes[1].MonthHeader); // 2001 then 2000: a new month.
+        Assert.NotNull(vm.Shelf.Tapes[1].MonthHeader); // 1989 then 1990: a new month.
 
         vm.Shelf.SearchText = "tape 1";
         Assert.All(vm.Shelf.Tapes.Zip(vm.Shelf.Tapes.Skip(1)), pair =>
@@ -325,6 +325,43 @@ public sealed class LibrarySelectionTests : IDisposable
         Assert.Equal("1 FAILED", vm.Jobs.FailedLabel);
         vm.Jobs.ClearFinishedCommand.Execute(null);
         Assert.False(vm.Jobs.HasFailures);
+    });
+
+    [Fact]
+    public Task ImportedVideosAreNewUntilDismissed() => UiThread.Run(async () =>
+    {
+        _importer = catalog => new FakeImporter(catalog, _files);
+        var (vm, _) = await OpenAsync("existing");
+        Assert.False(vm.Shelf.HasNew);
+
+        vm.Import.Enqueue(["a.mov", "duplicate.mov", "removed.mov", "broken.mov", "b.mov"]);
+        await vm.Jobs.WhenIdleAsync();
+        await UiThread.Settle();
+        Assert.Equal("2 new videos", vm.Shelf.NewLabel);
+        Assert.Equal(["imported a", "imported b"], vm.Shelf.Tapes.Where(tape => tape.IsNew).Select(tape => tape.Label).Order());
+
+        // Hidden tapes stay new, also ones the shelf has to build again.
+        vm.Shelf.SearchText = "imported a";
+        Assert.Equal("2 new videos · 1 hidden by this view", vm.Shelf.NewLabel);
+        vm.Shelf.SearchText = "";
+
+        vm.Shelf.DismissNewCommand.Execute(null);
+        Assert.False(vm.Shelf.HasNew);
+        Assert.DoesNotContain(vm.Shelf.Tapes, tape => tape.IsNew);
+
+        // Only what came after counts, and it can arrive while a search hides it.
+        vm.Shelf.SearchText = "existing";
+        vm.Import.Enqueue(["c.mov"]);
+        await vm.Jobs.WhenIdleAsync();
+        await UiThread.Settle();
+        Assert.Equal("1 new video · 1 hidden by this view", vm.Shelf.NewLabel);
+        vm.Shelf.SearchText = "";
+        var tape = Assert.Single(vm.Shelf.Tapes, tape => tape.IsNew);
+        Assert.Equal("imported c", tape.Label);
+
+        await vm.Model!.RemoveVideosAsync([tape.Id]);
+        await UiThread.Settle();
+        Assert.False(vm.Shelf.HasNew);
     });
 
     [Fact]

@@ -286,6 +286,23 @@ public sealed class EditorNavigationTests : IDisposable
     }
 
     [Fact]
+    public async Task KeepEditingWhenCreatingALibraryCreatesNothing()
+    {
+        var viewModel = await OpenEditorAsync();
+        Page(viewModel).Details.Title = "unsaved";
+        var parent = Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName;
+
+        _interaction.Folder = parent;
+        _interaction.Answers.Enqueue(LeaveChoice.KeepEditing);
+        await viewModel.Settings.CreateLibraryCommand.ExecuteAsync();
+
+        Assert.Contains("not switched", viewModel.Status);
+        Assert.IsType<VideoPageViewModel>(viewModel.Page);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(parent));
+        Assert.Equal(Library.RootDirectory, viewModel.Settings.LibraryRoot);
+    }
+
+    [Fact]
     public async Task KeepEditingDuringALibrarySwitchReleasesTheNewLibrary()
     {
         var viewModel = await OpenEditorAsync();
@@ -298,6 +315,7 @@ public sealed class EditorNavigationTests : IDisposable
         Assert.Contains("not switched", viewModel.Status);
         Assert.Equal(Library.RootDirectory, viewModel.Settings.LibraryRoot);
         Assert.IsType<VideoPageViewModel>(viewModel.Page);
+        Assert.Equal(Library.RootDirectory, await new LibrarySettings(Path.Combine(_root, "settings.json")).LoadRootAsync());
         using var free = LibraryLock.TryAcquire(other.Paths);
         Assert.NotNull(free);
     }

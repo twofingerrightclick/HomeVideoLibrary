@@ -30,7 +30,8 @@ public enum SpineSticker
 /// One ~60px VHS tape spine as seen on a shelf. The sticker's printed artwork (brand marks, "VIDEO
 /// CASSETTE" bands) is rotated a quarter turn the way a real spine label is printed, while the user's
 /// handwritten <see cref="Label"/> reads horizontally. A label too long for one line at the design size shrinks,
-/// down to <see cref="MinLabelFontSize"/> on screen, then wraps to two lines, then truncates with an ellipsis. The spine keeps a
+/// down to <see cref="MinLabelFontSize"/> on screen, then wraps to at most three lines, shrinking down to
+/// <see cref="MinWrappedLabelFontSize"/> to fit the spine's height, then truncates with an ellipsis. The spine keeps a
 /// real VHS spine's proportions (187 x 25 mm) at any size: it takes the available width and the height
 /// that ratio implies (or the reverse when only a height is given), and its face scales uniformly. Hover
 /// brings the tape slightly forward (scale and shadow only; it never shifts). As a <see cref="Button"/> it opens the tape through <c>Command</c> (or
@@ -38,7 +39,7 @@ public enum SpineSticker
 /// left to the host list for selection, which the host shows (on the shelf, a check box in
 /// <see cref="LeadingContent"/>).
 /// </summary>
-[PseudoClasses(":branded", ":graph", ":cream", ":has-leading")]
+[PseudoClasses(":branded", ":graph", ":cream", ":has-leading", ":new")]
 public class VhsSpine : Button
 {
     /// <summary>Length to height of a VHS cassette spine (187 x 25 mm).</summary>
@@ -50,7 +51,11 @@ public class VhsSpine : Button
     public const double DesignWidth = DesignHeight * AspectRatio;
 
     /// <summary>Smallest on-screen size (device-independent px) the handwritten label shrinks to before it wraps.</summary>
-    public const double MinLabelFontSize = 24;
+    public const double MinLabelFontSize = 22;
+
+    /// <summary>Smallest on-screen size of a wrapped label. Below <see cref="MinLabelFontSize"/>, since a small spine has no
+    /// height for several lines at that size and showing the whole title matters more.</summary>
+    public const double MinWrappedLabelFontSize = 16;
 
     public static readonly StyledProperty<string?> LabelProperty =
         AvaloniaProperty.Register<VhsSpine, string?>(nameof(Label));
@@ -73,6 +78,10 @@ public class VhsSpine : Button
     /// <summary>Optional control placed on the shell's left end in place of the record tab (e.g. a selection check box).</summary>
     public static readonly StyledProperty<object?> LeadingContentProperty =
         AvaloniaProperty.Register<VhsSpine, object?>(nameof(LeadingContent));
+
+    /// <summary>Whether the tape glows blue, to stand out as newly added.</summary>
+    public static readonly StyledProperty<bool> IsNewProperty =
+        AvaloniaProperty.Register<VhsSpine, bool>(nameof(IsNew));
 
     /// <summary>When set, a click first plays the tape coming out of the shelf toward the viewer (a short scale-up and
     /// fade), then opens it. Hosts turn it off for reduced motion.</summary>
@@ -145,6 +154,12 @@ public class VhsSpine : Button
         set => SetValue(LeadingContentProperty, value);
     }
 
+    public bool IsNew
+    {
+        get => GetValue(IsNewProperty);
+        set => SetValue(IsNewProperty, value);
+    }
+
     public bool OpenTransition
     {
         get => GetValue(OpenTransitionProperty);
@@ -197,6 +212,10 @@ public class VhsSpine : Button
         else if (change.Property == LeadingContentProperty)
         {
             PseudoClasses.Set(":has-leading", change.NewValue is not null);
+        }
+        else if (change.Property == IsNewProperty)
+        {
+            PseudoClasses.Set(":new", IsNew);
         }
     }
 
@@ -264,7 +283,7 @@ public class VhsSpine : Button
             return;
         }
 
-        var key = new LabelSlot(Label ?? "", width, height, maxSize, MinLabelFontSize / scale, 1 / scale);
+        var key = new LabelSlot(Label ?? "", width, height, maxSize, MinLabelFontSize / scale, MinWrappedLabelFontSize / scale, 1 / scale);
         if (key == _fittedSlot)
         {
             return;
@@ -275,7 +294,7 @@ public class VhsSpine : Button
         {
             var label = _label;
             var typeface = new Typeface(label.FontFamily, label.FontStyle, label.FontWeight, label.FontStretch);
-            fit = LabelFitting.Fit(width, height, key.MaxSize, key.MinSize, key.Step, size => MeasureLabel(key.Text, typeface, size, width, label));
+            fit = LabelFitting.Fit(width, height, key.MaxSize, key.MinLineSize, key.MinWrappedSize, key.Step, size => MeasureLabel(key.Text, typeface, size, width, label));
             if (LabelFits.Count >= MaxLabelFits)
             {
                 LabelFits.Clear();
@@ -296,7 +315,7 @@ public class VhsSpine : Button
         return new TextMeasure(layout.TextLines.Count, layout.Width, layout.Height);
     }
 
-    private readonly record struct LabelSlot(string Text, double Width, double Height, double MaxSize, double MinSize, double Step);
+    private readonly record struct LabelSlot(string Text, double Width, double Height, double MaxSize, double MinLineSize, double MinWrappedSize, double Step);
 
     private void UpdateStickerClasses()
     {

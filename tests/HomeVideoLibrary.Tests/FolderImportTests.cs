@@ -288,6 +288,7 @@ public sealed class FolderImportTests : IDisposable
     private sealed class PendingPicker : IInteraction
     {
         public TaskCompletionSource<string?> Folder { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<ExistingLibraryChoice> AskExistingLibraryAsync(string library, bool canCreateAnother) => Task.FromResult(ExistingLibraryChoice.Cancel);
         public Task<string?> PickFolderAsync(string title) => Folder.Task;
         public Task<PickedFiles> PickVideosAsync() => Task.FromResult(PickedFiles.None);
         public Task<LeaveChoice> AskLeaveAsync(string title, string? cannotSave) => Task.FromResult(LeaveChoice.KeepEditing);

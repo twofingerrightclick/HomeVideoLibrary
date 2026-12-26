@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using HomeVideoLibrary.Desktop.ViewModels.VideoPage;
@@ -31,6 +32,7 @@ public sealed partial class VideoPageView : UserControl
         InspectorSplitter.KeyDown += ResizeInspectorWithKeys;
         AddHandler(GotFocusEvent, SelectAllOnTab, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(KeyDownEvent, LeaveTextEntryOnEscape, RoutingStrategies.Bubble);
+        AddHandler(Button.ClickEvent, TakeFocusAfterClick);
         Loaded += (_, _) => Focus();
     }
 
@@ -47,6 +49,9 @@ public sealed partial class VideoPageView : UserControl
         _windowState = _window.GetObservable(Window.WindowStateProperty).Subscribe(new WindowStateObserver(this));
         page.Fullscreen.PropertyChanged += FullscreenChanged;
         _overlay = new VideoOverlayWindow { DataContext = page };
+        // The video is in the overlay's window, so a click on it would leave focus where it was in this one.
+        _overlay.Surface.PointerPressed += (_, _) => Focus();
+        _overlay.AddHandler(Button.ClickEvent, TakeFocusAfterClick);
         // Every layout pass (resizes, fullscreen enter and exit, the inspector opening), every move of the window and
         // every change of screens can change where the video is on screen.
         _window.LayoutUpdated += PlaceOverlay;
@@ -182,6 +187,22 @@ public sealed partial class VideoPageView : UserControl
     private static void SelectAllOnTab(object? sender, GotFocusEventArgs args)
     {
         if (args.NavigationMethod == NavigationMethod.Tab && args.Source is TextBox { AcceptsReturn: false } field) field.SelectAll();
+    }
+
+    // A clicked button would keep focus and take Space as another press of it, or leave focus nowhere when its command disables
+    // it. This runs before the command, which may focus something itself. A button reached with the keyboard keeps focus.
+    private void TakeFocusAfterClick(object? sender, RoutedEventArgs args)
+    {
+        if (args.Source is not Button button || ShortcutRouter.IsTextEntry(button)) return;
+        // An open menu needs the keys until it closes.
+        if (button.Flyout is { IsOpen: true } menu) menu.Closed += FocusWhenClosed;
+        else if (!button.Classes.Contains(":focus-visible")) Focus();
+    }
+
+    private void FocusWhenClosed(object? sender, EventArgs args)
+    {
+        if (sender is FlyoutBase menu) menu.Closed -= FocusWhenClosed;
+        Focus();
     }
 
     // Escape leaves a text field (keeping its text) so the page's shortcuts work again.

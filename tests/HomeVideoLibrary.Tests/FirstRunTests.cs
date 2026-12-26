@@ -56,6 +56,16 @@ public sealed class FirstRunTests : IDisposable
         return viewModel.Settings.LibraryRoot;
     }
 
+    /// <summary>Picks <paramref name="folder"/> in OPEN LIBRARY.</summary>
+    private async Task<MainWindowViewModel> OpenAsync(string folder)
+    {
+        var viewModel = await LaunchAsync();
+        _interaction.Folder = folder;
+        await viewModel.Settings.ChooseFolderCommand.ExecuteAsync();
+        await viewModel.Settings.RefreshIndexAsync();
+        return viewModel;
+    }
+
     private static void AssertNoLibraryOpen(MainWindowViewModel viewModel)
     {
         Assert.False(viewModel.HasLibrary);
@@ -128,6 +138,7 @@ public sealed class FirstRunTests : IDisposable
         var catalog = await CreateCatalogAsync(Path.Combine(parent, "HomeVideoLibrary"));
         await AddVideoAsync(catalog, "birthday");
         var viewModel = await LaunchAsync();
+        _interaction.ExistingChoice = ExistingLibraryChoice.Open;
 
         Assert.Equal(catalog.Paths.RootDirectory, await CreateAsync(viewModel, parent));
         Assert.Equal(1, viewModel.TotalCount);
@@ -146,13 +157,10 @@ public sealed class FirstRunTests : IDisposable
         Assert.Equal(["notes.txt"], Directory.EnumerateFileSystemEntries(unrelated).Select(Path.GetFileName));
     }
 
-    [Theory]
-    [InlineData("Existing library", true)]
-    [InlineData("HomeVideoLibrary", false)]
-    public async Task CreateOpensAChosenLibraryOrHomeVideoLibraryFolderInsteadOfNestingOne(string name, bool isLibrary)
+    [Fact]
+    public async Task CreateUsesAChosenFolderNamedHomeVideoLibraryInsteadOfNestingOne()
     {
-        var chosen = Folder(name);
-        if (isLibrary) await CreateCatalogAsync(chosen);
+        var chosen = Folder("HomeVideoLibrary");
         var viewModel = await LaunchAsync();
 
         Assert.Equal(chosen, await CreateAsync(viewModel, chosen));
@@ -160,18 +168,193 @@ public sealed class FirstRunTests : IDisposable
     }
 
     [Fact]
-    public async Task OpenIsTheSettingsFolderChoiceAndOpensTheChosenFolderItself()
+    public async Task CreateInALibraryOffersOnlyToOpenIt()
+    {
+        var chosen = Folder("Existing library");
+        await CreateCatalogAsync(chosen);
+        var viewModel = await LaunchAsync();
+        _interaction.ExistingChoice = ExistingLibraryChoice.Open;
+
+        Assert.Equal(chosen, await CreateAsync(viewModel, chosen));
+        Assert.Equal((chosen, false), Assert.Single(_interaction.ExistingAsked));
+    }
+
+    [Fact]
+    public async Task CreateAnotherLeavesTheOpenLibraryAndMakesASecondOne()
+    {
+        var parent = Folder("Movies");
+        var viewModel = await LaunchAsync();
+        var first = await CreateAsync(viewModel, parent);
+        _interaction.ExistingChoice = ExistingLibraryChoice.CreateAnother;
+
+        var second = await CreateAsync(viewModel, parent);
+
+        Assert.Equal(Path.Combine(parent, "HomeVideoLibrary 2"), second);
+        Assert.Equal((first, true), Assert.Single(_interaction.ExistingAsked));
+        Assert.True(LibraryFolder.IsLibrary(first));
+    }
+
+    [Fact]
+    public async Task CancellingWhenALibraryIsFoundChangesNothing()
+    {
+        var parent = Folder("Movies");
+        await CreateCatalogAsync(Path.Combine(parent, "HomeVideoLibrary"));
+        var viewModel = await LaunchAsync();
+        _interaction.Folder = parent;
+
+        await viewModel.Settings.CreateLibraryCommand.ExecuteAsync();
+        await viewModel.Settings.ChooseFolderCommand.ExecuteAsync();
+
+        AssertNoLibraryOpen(viewModel);
+        Assert.Equal([true, false], _interaction.ExistingAsked.Select(asked => asked.CanCreateAnother));
+        Assert.Equal("HomeVideoLibrary", Path.GetFileName(Assert.Single(Directory.GetDirectories(parent))));
+    }
+
+    [Fact]
+    public async Task OpenOpensAChosenLibraryWithoutAsking()
     {
         var chosen = Folder("Family videos");
+        await CreateCatalogAsync(chosen);
+
+        var viewModel = await OpenAsync(chosen);
+
+        Assert.True(viewModel.HasLibrary, viewModel.Status);
+        Assert.Equal(chosen, viewModel.Settings.LibraryRoot);
+        Assert.Empty(_interaction.Confirmations);
+        Assert.Empty(_interaction.ExistingAsked);
+    }
+
+    [Fact]
+    public async Task OpenFindsTheLibraryInsideTheChosenFolder()
+    {
+        var parent = Folder("Movies");
+        var catalog = await CreateCatalogAsync(Path.Combine(parent, "HomeVideoLibrary"));
+        _interaction.ExistingChoice = ExistingLibraryChoice.Open;
+
+        var viewModel = await OpenAsync(parent);
+
+        Assert.Equal(catalog.Paths.RootDirectory, viewModel.Settings.LibraryRoot);
+        Assert.Equal((catalog.Paths.RootDirectory, false), Assert.Single(_interaction.ExistingAsked));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OpenAsksBeforeCreatingALibraryWhereThereIsNone(bool agree)
+    {
+        var chosen = Folder("Documents");
+        await File.WriteAllTextAsync(Path.Combine(chosen, "notes.txt"), "not a library");
+        _interaction.ConfirmAnswers.Enqueue(agree);
+
+        var viewModel = await OpenAsync(chosen);
+
+        var root = Path.Combine(chosen, "HomeVideoLibrary");
+        var question = Assert.Single(_interaction.Confirmations);
+        Assert.Contains(root, question.Message);
+        Assert.False(question.IsDestructive);
+        Assert.Equal(agree, viewModel.HasLibrary);
+        Assert.Equal(agree, LibraryFolder.IsLibrary(root));
+        Assert.False(LibraryFolder.IsLibrary(chosen));
+        if (!agree) Assert.Equal(["notes.txt"], Directory.EnumerateFileSystemEntries(chosen).Select(Path.GetFileName));
+    }
+
+    [Theory]
+    [InlineData("notes.txt", false)]
+    [InlineData("HomeVideoLibrary/library.sqlite3", true)]
+    public async Task CreateNeverUsesAFolderInUseEvenWhenItIsNamedHomeVideoLibrary(string content, bool isLibrary)
+    {
+        var chosen = Folder("HomeVideoLibrary");
+        if (isLibrary) await CreateCatalogAsync(Path.Combine(chosen, "HomeVideoLibrary"));
+        else await File.WriteAllTextAsync(Path.Combine(chosen, content), "not a library");
         var viewModel = await LaunchAsync();
-        _interaction.Folder = chosen;
+        _interaction.ExistingChoice = ExistingLibraryChoice.CreateAnother;
+
+        Assert.Equal(Path.Combine(chosen, isLibrary ? "HomeVideoLibrary 2" : "HomeVideoLibrary"), await CreateAsync(viewModel, chosen));
+        Assert.False(LibraryFolder.IsLibrary(chosen));
+    }
+
+    [Fact]
+    public async Task AFolderInsideALibraryOnlyOffersThatLibrary()
+    {
+        var library = await CreateCatalogAsync(Folder("Family videos"));
+        var viewModel = await LaunchAsync();
+        _interaction.Folder = library.Paths.VideosDirectory;
 
         await viewModel.Settings.ChooseFolderCommand.ExecuteAsync();
-        await viewModel.Settings.RefreshIndexAsync();
+        await viewModel.Settings.CreateLibraryCommand.ExecuteAsync();
 
-        Assert.Equal("Choose your video library folder", Assert.Single(_interaction.FolderTitles));
-        Assert.True(viewModel.HasLibrary);
-        Assert.Equal(chosen, viewModel.Settings.LibraryRoot);
+        var asked = (library.Paths.RootDirectory, false);
+        Assert.Equal([asked, asked], _interaction.ExistingAsked);
+        AssertNoLibraryOpen(viewModel);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(library.Paths.VideosDirectory));
+    }
+
+    [Fact]
+    public async Task SeveralLibrariesInsideAreNamedInsteadOfGuessing()
+    {
+        var parent = Folder("Movies");
+        await CreateCatalogAsync(Path.Combine(parent, "Family videos"));
+        await CreateCatalogAsync(Path.Combine(parent, "HomeVideoLibrary 2"));
+
+        var viewModel = await OpenAsync(parent);
+
+        Assert.Contains("“Family videos”, “HomeVideoLibrary 2”", Assert.Single(_interaction.Errors));
+        AssertNoLibraryOpen(viewModel);
+
+        await viewModel.Settings.CreateLibraryCommand.ExecuteAsync();
+        Assert.Contains("“Family videos”", Assert.Single(_interaction.Confirmations).Message);
+        AssertNoLibraryOpen(viewModel);
+    }
+
+    [Fact]
+    public async Task ReopeningTheOpenLibraryWithATrailingSeparatorIsNotAConflict()
+    {
+        var root = Folder("Family videos");
+        await CreateCatalogAsync(root);
+        var viewModel = await OpenAsync(root);
+
+        _interaction.Folder = root + Path.DirectorySeparatorChar;
+        await viewModel.Settings.ChooseFolderCommand.ExecuteAsync();
+
+        Assert.Empty(_interaction.Errors);
+        Assert.Equal(root, viewModel.Settings.LibraryRoot);
+    }
+
+    [Fact]
+    public async Task ALibraryThatCannotBeOpenedIsReportedInADialog()
+    {
+        var root = Folder("Held");
+        await CreateCatalogAsync(root);
+        using var held = LibraryLock.TryAcquire(new LibraryPaths(root));
+
+        var viewModel = await OpenAsync(root);
+
+        Assert.Contains("open in another", Assert.Single(_interaction.Errors));
+        AssertNoLibraryOpen(viewModel);
+    }
+
+    [Fact]
+    public async Task OpeningALibraryThatIsGoneDoesNotRecreateIt()
+    {
+        var root = Path.Combine(_root, "Gone");
+        var viewModel = await LaunchAsync();
+
+        await viewModel.OpenLibraryAsync(root);
+
+        Assert.Contains("There is no library", viewModel.Status);
+        Assert.False(Directory.Exists(root));
+    }
+
+    [Fact]
+    public async Task ASavedFolderWithoutItsCatalogIsNotTurnedIntoANewLibrary()
+    {
+        var root = Folder("Mount point");
+
+        var viewModel = await LaunchAsync(root);
+
+        AssertNoLibraryOpen(viewModel);
+        Assert.Equal("Library not found", viewModel.EmptyTitle);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(root));
     }
 
     [Fact]
@@ -192,6 +375,36 @@ public sealed class FirstRunTests : IDisposable
         File.WriteAllText(Path.Combine(Folder(Path.Combine("Movies", "HomeVideoLibrary")), ".DS_Store"), "");
 
         Assert.Equal(Path.Combine(parent, "HomeVideoLibrary"), LibraryFolder.ForNewLibrary(parent));
+    }
+
+    [Fact]
+    public void WhatAFailedCreateLeavesBehindIsReusedButVideosAreNot()
+    {
+        var root = Folder("HomeVideoLibrary");
+        var paths = new LibraryPaths(root);
+        LibraryLock.TryAcquire(paths)!.Dispose();
+        Directory.CreateDirectory(paths.VideosDirectory);
+        Assert.Equal(root, LibraryFolder.ForNewLibrary(root));
+
+        File.WriteAllText(Path.Combine(paths.VideosDirectory, "birthday.mkv"), "a video");
+        Assert.Equal(Path.Combine(root, "HomeVideoLibrary"), LibraryFolder.ForNewLibrary(root));
+    }
+
+    [Fact]
+    public async Task CreateStopsWhenTheFolderFillsUpWhileAsking()
+    {
+        var chosen = Folder("Documents");
+        var root = Path.Combine(chosen, "HomeVideoLibrary");
+        var viewModel = await LaunchAsync();
+        _interaction.Folder = chosen;
+        _interaction.ConfirmAnswers.Enqueue(true);
+        _interaction.OnConfirm = () => File.WriteAllText(Path.Combine(Directory.CreateDirectory(root).FullName, "notes.txt"), "mine");
+
+        await viewModel.Settings.ChooseFolderCommand.ExecuteAsync();
+
+        Assert.Contains("in use now", Assert.Single(_interaction.Errors));
+        AssertNoLibraryOpen(viewModel);
+        Assert.Single(Directory.EnumerateFileSystemEntries(root));
     }
 
     private sealed class UnusedMetadata : IVideoMetadataService

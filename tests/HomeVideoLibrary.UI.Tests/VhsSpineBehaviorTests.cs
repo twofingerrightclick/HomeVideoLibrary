@@ -121,19 +121,20 @@ public sealed class VhsSpineBehaviorTests
         }
     }
 
-    // 704 px wide is the full shelf stack: about 1.57x the design face, so the 24 px floor is about 15.3 design units.
+    // 704 px wide is the full shelf stack: about 1.57x the design face, so the 22 px floor is about 14 design units.
     [AvaloniaTheory]
     [InlineData("Christmas 1991", 1, false)]
     [InlineData("Road trip to Grandma's house for Thanksgiving", 1, true)]
     [InlineData("Grandpa's seventieth birthday party at the lake house with the whole family", 2, true)]
-    public void The_label_shrinks_then_wraps_but_stays_at_least_24_px_on_screen(string title, int lines, bool shrunk)
+    [InlineData("Grandpa's seventieth birthday party at the lake house with the whole family, then the long drive home through the mountains and the first snow of a winter we still talk about every single year around the table", 3, true)]
+    public void The_label_shrinks_then_wraps_and_shows_the_whole_title(string title, int lines, bool shrunk)
     {
         var (spine, label) = HostSpine(title, width: 704);
         var scale = spine.Bounds.Height / VhsSpine.DesignHeight;
 
         Assert.Equal(lines, label.TextLayout.TextLines.Count);
         Assert.Equal(shrunk, label.FontSize < 27);
-        Assert.True(label.FontSize * scale >= VhsSpine.MinLabelFontSize - 0.01);
+        Assert.True(label.FontSize * scale >= (lines == 1 ? VhsSpine.MinLabelFontSize : VhsSpine.MinWrappedLabelFontSize) - 0.01);
         Assert.False(label.TextLayout.TextLines[^1].HasCollapsed);
     }
 
@@ -146,19 +147,29 @@ public sealed class VhsSpineBehaviorTests
     }
 
     [AvaloniaFact]
-    public void A_label_too_long_for_two_lines_ends_in_an_ellipsis_at_the_floor()
+    public void A_label_too_long_for_three_lines_ends_in_an_ellipsis_at_the_floor()
     {
-        var (spine, label) = HostSpine(string.Join(' ', Enumerable.Repeat("Summer camp at Big Sur", 6)), width: 704);
+        var (spine, label) = HostSpine(string.Join(' ', Enumerable.Repeat("Summer camp at Big Sur", 12)), width: 704);
 
-        Assert.Equal(VhsSpine.MinLabelFontSize, label.FontSize * spine.Bounds.Height / VhsSpine.DesignHeight, precision: 2);
-        Assert.Equal(2, label.TextLayout.TextLines.Count);
+        Assert.Equal(VhsSpine.MinWrappedLabelFontSize, label.FontSize * spine.Bounds.Height / VhsSpine.DesignHeight, precision: 2);
+        Assert.Equal(3, label.TextLayout.TextLines.Count);
         Assert.True(label.TextLayout.TextLines[^1].HasCollapsed);
+    }
+
+    // An upright tape is 500 px long, and the tape in hand can be this small in a narrow window.
+    [AvaloniaFact]
+    public void A_small_spine_wraps_instead_of_trimming_on_one_line()
+    {
+        var (_, label) = HostSpine("Grandpa's seventieth birthday party at the lake house with the whole family", width: 500);
+
+        Assert.Equal(2, label.TextLayout.TextLines.Count);
+        Assert.False(label.TextLayout.TextLines[^1].HasCollapsed);
     }
 
     [AvaloniaFact]
     public void A_new_label_is_refitted()
     {
-        var (spine, label) = HostSpine(string.Join(' ', Enumerable.Repeat("Summer camp at Big Sur", 6)), width: 704);
+        var (spine, label) = HostSpine(string.Join(' ', Enumerable.Repeat("Summer camp at Big Sur", 12)), width: 704);
 
         spine.Label = "Christmas 1991";
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();

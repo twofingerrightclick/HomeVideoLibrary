@@ -15,7 +15,7 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly IInteraction _interaction;
     private readonly Func<LibraryModel?> _model;
     private readonly Func<bool> _toolsReady;
-    private readonly Func<string, Task> _openLibrary;
+    private readonly Func<string, bool, Task<string?>> _openLibrary;
     private readonly Func<bool> _canOpenLibrary;
     private readonly Func<bool> _nothingHoldsAVideo;
     private readonly Action<string> _status;
@@ -30,20 +30,21 @@ public sealed class SettingsViewModel : ViewModelBase
     private UpdateSnapshot _updateSnapshot;
 
     /// <param name="toolsReady">Whether every media tool answered; refreshing needs them.</param>
-    /// <param name="openLibrary">Opens the library at a chosen folder.</param>
+    /// <param name="openLibrary">Opens the library at a folder, or creates it when the flag is set; returns why that failed, or
+    /// null.</param>
     /// <param name="canOpenLibrary">Whether another library may be opened now (no switch, close or background job is
     /// running).</param>
     /// <param name="nothingHoldsAVideo">Whether no page or job holds a video's path, so a refresh may finish renaming
     /// videos whose publication was committed but not completed.</param>
     public SettingsViewModel(LibrarySettings settings, IClickSoundService sounds, IInteraction interaction, Func<LibraryModel?> model,
-        Func<bool> toolsReady, Func<string, Task> openLibrary, Func<bool> canOpenLibrary, Func<bool> nothingHoldsAVideo, Action<string> status,
+        Func<bool> toolsReady, Func<string, bool, Task<string?>> openLibrary, Func<bool> canOpenLibrary, Func<bool> nothingHoldsAVideo, Action<string> status,
         AppUpdater updater, Action<Action> post)
     {
         _settings = settings; _sounds = sounds; _interaction = interaction; _model = model; _toolsReady = toolsReady;
         _openLibrary = openLibrary; _canOpenLibrary = canOpenLibrary; _nothingHoldsAVideo = nothingHoldsAVideo; _status = status;
         _updater = updater; _post = post;
         _updateSnapshot = _updater.GetSnapshot();
-        ChooseFolderCommand = new AsyncCommand(_ => ChooseFolderAsync(), () => _canOpenLibrary(), context: "Choose library");
+        ChooseFolderCommand = new AsyncCommand(_ => ChooseFolderAsync(), () => _canOpenLibrary(), context: "Open library");
         CreateLibraryCommand = new AsyncCommand(_ => CreateLibraryAsync(), () => _canOpenLibrary(), context: "Create library");
         RefreshCommand = new AsyncCommand(_ => RefreshIndexAsync(), () => CanRefresh, context: "Refresh library");
         RebuildCommand = new AsyncCommand(_ => RefreshIndexAsync(force: true), () => CanRefresh, context: "Rebuild library");
@@ -53,10 +54,10 @@ public sealed class SettingsViewModel : ViewModelBase
         _updater.SnapshotChanged += OnUpdateSnapshotChanged;
     }
 
-    /// <summary>Picks and opens another library; disabled while one is opening, the app is closing or jobs run.</summary>
+    /// <summary>Picks and opens an existing library, asking before creating one in a folder that has none; disabled while one is opening, the app is closing or jobs run.</summary>
     public AsyncCommand ChooseFolderCommand { get; }
     /// <summary>Picks a folder and opens a new <see cref="LibraryFolder.DefaultName"/> library in it (see
-    /// <see cref="LibraryFolder.ForNewLibrary"/>); enabled like <see cref="ChooseFolderCommand"/>.</summary>
+    /// <see cref="LibraryFolder.ForNewLibrary"/>), asking first when it already has one; enabled like <see cref="ChooseFolderCommand"/>.</summary>
     public AsyncCommand CreateLibraryCommand { get; }
     public AsyncCommand RefreshCommand { get; }
     /// <summary>Re-reads every MKV, not only changed ones.</summary>
@@ -150,20 +151,84 @@ public sealed class SettingsViewModel : ViewModelBase
 
     private async Task ChooseFolderAsync()
     {
-        if (await _interaction.PickFolderAsync("Choose your video library folder") is { } path) await _openLibrary(path);
+        if (await _interaction.PickFolderAsync("Open a library") is not { } chosen) return;
+        if (await Task.Run(() => LibraryFolder.IsLibrary(chosen))) { await OpenAsync(chosen); return; }
+        try
+        {
+            var (owner, inside) = await FindLibrariesAsync(chosen);
+            if ((owner ?? (inside.Count == 1 ? inside[0] : null)) is { } existing)
+            {
+                if (await _interaction.AskExistingLibraryAsync(existing, canCreateAnother: false) == ExistingLibraryChoice.Open)
+                    await OpenAsync(existing);
+                return;
+            }
+            if (inside.Count > 1)
+            {
+                await _interaction.ShowErrorAsync("SEVERAL LIBRARIES",
+                    $"“{chosen}” holds {inside.Count} libraries: {Names(inside)}. Choose OPEN again and pick one of them.");
+                return;
+            }
+            var root = await Task.Run(() => LibraryFolder.ForNewLibrary(chosen));
+            if (await _interaction.ConfirmAsync(new Confirmation("NO LIBRARY HERE",
+                    $"“{chosen}” is not a library. Create a new, empty one at “{root}”?", [], "CREATE LIBRARY", IsDestructive: false)))
+                await CreateAsync(root);
+        }
+        catch (Exception exception) when (IsFolderProblem(exception))
+        {
+            await ReportAsync("COULD NOT OPEN LIBRARY", exception.Message);
+        }
     }
 
     private async Task CreateLibraryAsync()
     {
         if (await _interaction.PickFolderAsync("Choose where to create your library") is not { } parent) return;
-        string root;
-        try { root = await Task.Run(() => LibraryFolder.ForNewLibrary(parent)); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        try
         {
-            _status("The library could not be created: " + exception.Message);
-            return;
+            var (owner, inside) = await FindLibrariesAsync(parent);
+            // A library's own folders never hold another library, so there it can only be opened.
+            if ((owner ?? (inside.Count == 1 ? inside[0] : null)) is { } existing)
+            {
+                var choice = await _interaction.AskExistingLibraryAsync(existing, canCreateAnother: owner is null);
+                if (choice == ExistingLibraryChoice.Open) await OpenAsync(existing);
+                if (choice != ExistingLibraryChoice.CreateAnother) return;
+            }
+            var root = await Task.Run(() => LibraryFolder.ForNewLibrary(parent));
+            if (inside.Count > 1 && !await _interaction.ConfirmAsync(new Confirmation("SEVERAL LIBRARIES",
+                    $"“{parent}” already holds {inside.Count} libraries: {Names(inside)}. Create another at “{root}”?", [],
+                    "CREATE ANOTHER", IsDestructive: false)))
+                return;
+            await CreateAsync(root);
         }
-        await _openLibrary(root);
+        catch (Exception exception) when (IsFolderProblem(exception))
+        {
+            await ReportAsync("COULD NOT CREATE LIBRARY", exception.Message);
+        }
+    }
+
+    private static Task<(string? Owner, IReadOnlyList<string> Inside)> FindLibrariesAsync(string folder) => Task.Run(() =>
+        LibraryFolder.FindOwner(folder) is { } owner ? (owner, (IReadOnlyList<string>)[]) : ((string?)null, LibraryFolder.FindInside(folder)));
+
+    private static string Names(IReadOnlyList<string> libraries) =>
+        string.Join(", ", libraries.Take(5).Select(library => $"“{Path.GetFileName(library)}”")) + (libraries.Count > 5 ? ", …" : "");
+
+    private static bool IsFolderProblem(Exception exception) =>
+        exception is IOException or UnauthorizedAccessException or InvalidOperationException;
+
+    private async Task OpenAsync(string root)
+    {
+        if (await _openLibrary(root, false) is { } failure) await _interaction.ShowErrorAsync("COULD NOT OPEN LIBRARY", failure);
+    }
+
+    private async Task CreateAsync(string root)
+    {
+        if (await _openLibrary(root, true) is { } failure) await _interaction.ShowErrorAsync("COULD NOT CREATE LIBRARY", failure);
+    }
+
+    /// <summary>Shows a failure as a dialog too: Settings covers the status line.</summary>
+    private Task ReportAsync(string title, string message)
+    {
+        _status(message);
+        return _interaction.ShowErrorAsync(title, message);
     }
 
     public void UpdateCommands()

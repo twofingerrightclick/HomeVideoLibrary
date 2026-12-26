@@ -45,7 +45,7 @@ public sealed class IdentityBackfill(LibraryModel model, IIdentityWriter writer)
     /// <summary>Whether the library has videos and has not completed the pass.</summary>
     public bool IsDue => !model.Snapshot.Videos.IsEmpty && !File.Exists(StampPath(model.Catalog.Paths));
 
-    /// <summary>The videos still to check, newest first; records the pass as done when none are left.</summary>
+    /// <summary>The videos still to check, oldest first; records the pass as done when none are left.</summary>
     public async Task<IReadOnlyList<Guid>> PlanAsync()
     {
         var snapshot = model.Snapshot;

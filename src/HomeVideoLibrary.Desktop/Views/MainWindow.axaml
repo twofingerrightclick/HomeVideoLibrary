@@ -270,6 +270,17 @@
       <TextBlock Text="{Binding Shelf.StickyMonth}"/>
      </Border>
     </Grid>
+    <!-- Floats, so an import that finishes does not move the tapes under the pointer. -->
+    <Border x:Name="NewVideos" Classes="newVideos" IsVisible="{Binding Shelf.HasNew}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="20,6"
+     ToolTip.Tip="Just imported. These tapes glow blue until you dismiss this.">
+     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+      <Ellipse Width="8" Height="8" Fill="{DynamicResource Vcr.Brush.New}" VerticalAlignment="Center"/>
+      <TextBlock Grid.Column="1" Text="{Binding Shelf.NewLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      <c:PlasticButton Grid.Column="2" Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Close}" Command="{Binding Shelf.DismissNewCommand}"
+       Focusable="False"
+       ToolTip.Tip="Dismiss and stop the glow" AutomationProperties.Name="Dismiss new videos"/>
+     </Grid>
+    </Border>
     <!-- The tape taken off the upright shelf: the same spine as in the stack, so it scrubs, selects and opens alike. -->
     <c:VhsPullOut x:Name="PullOut" Content="{Binding Shelf.PulledTape}" DismissCommand="{Binding Shelf.PutBackCommand}"
      IsVisible="{Binding Shelf.PulledTape, Converter={x:Static ObjectConverters.IsNotNull}}" KeyboardNavigation.TabNavigation="Cycle">

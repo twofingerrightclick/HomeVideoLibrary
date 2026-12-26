@@ -99,7 +99,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             LeavePagesShowingAsync, () => IsSettled && _lock is not null, message => Status = message, RefreshView);
         Shelf.MoveToTrashCommand = Trash.MoveSelectedToTrashCommand;
         Settings = new SettingsViewModel(dependencies.Settings, dependencies.Sounds, dependencies.Interaction, () => _model, () => ToolsReady,
-            OpenLibraryAsync, () => IsSettled && !Jobs.HasActive, () => Page is null && !Jobs.HasActive, message => Status = message,
+            OpenOrCreateLibraryAsync, () => IsSettled && !Jobs.HasActive, () => Page is null && !Jobs.HasActive, message => Status = message,
             _updater, dependencies.Post);
         Settings.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(SettingsViewModel.IsIndexing)) _strips?.BusyChanged(); };
         Settings.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(SettingsViewModel.ShelfLayout)) Shelf.FinishPutBack(); };
@@ -557,7 +557,8 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             await Settings.LoadAsync();
             if (await _dependencies.Settings.LoadRootAsync() is not { } root) return;
-            var missing = !Directory.Exists(root);
+            // Opening never creates, so a folder that lost its catalog counts as missing too.
+            var missing = !await Task.Run(() => LibraryFolder.IsLibrary(root));
             if (!missing) await OpenLibraryAsync(root);
             if (HasLibrary) return;
             _unopened = (root, missing);
@@ -566,44 +567,62 @@ public sealed class MainWindowViewModel : ViewModelBase
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { Status = exception.Message; }
     }
 
+    /// <summary>Opens (and if needed migrates) an existing library; see <see cref="OpenOrCreateLibraryAsync"/>.</summary>
+    public Task OpenLibraryAsync(string root) => OpenOrCreateLibraryAsync(root, create: false);
+
     /// <summary>Opens (and if needed migrates) a library. The new library is locked (refused if another instance has
     /// it), initialized and loaded first; a failure there leaves the current library as it was. Then the open page is
     /// left through the leave prompt (keeping it releases the new lock), and only then is the old library released and
     /// the background refresh started. Reopening the open library just refreshes it. Background jobs must have
-    /// finished, and new work waits until the switch completes. The returned task never faults: failures go to the
-    /// status line.</summary>
-    public Task OpenLibraryAsync(string root)
+    /// finished, and new work waits until the switch completes. The returned task never faults: it gives the reason of a
+    /// failure, which is also on the status line, or null when the library opened or the user kept the open page.</summary>
+    /// <param name="create">Whether to create the library if there is none at <paramref name="root"/>; otherwise that is a
+    /// failure and nothing is written. Creating leaves the open page first.</param>
+    private Task<string?> OpenOrCreateLibraryAsync(string root, bool create)
     {
-        if (!IsSettled) return Task.CompletedTask;
+        if (WaitReason is { } reason) return Task.FromResult<string?>(reason);
         if (Jobs.HasActive)
         {
             Status = "Wait for the running imports and edits to finish (see Activity), then switch libraries.";
-            return Task.CompletedTask;
+            return Task.FromResult<string?>(Status);
         }
-        _opening = SwitchLibraryAsync(root);
+        var opening = SwitchLibraryAsync(root, create);
+        _opening = opening;
         UpdateCommands();
-        return UpdateCommandsAfterAsync(_opening);
+        return UpdateCommandsAfterAsync(opening);
     }
 
-    private async Task SwitchLibraryAsync(string root)
+    private const string NotSwitched = "The library was not switched; the open page has work to finish or save first.";
+
+    private async Task<string?> SwitchLibraryAsync(string root, bool create)
     {
-        try { await SwitchLibraryCoreAsync(root); }
+        string? failure;
+        try { failure = await SwitchLibraryCoreAsync(root, create); }
         catch (Exception exception)
         {
-            Status = "The library could not be opened: " + exception.Message;
+            failure = "The library could not be opened: " + exception.Message;
             AppErrors.Report(exception, "Open library");
         }
+        if (failure is not null) Status = failure;
+        return failure;
     }
 
-    private async Task SwitchLibraryCoreAsync(string root)
+    private async Task<string?> SwitchLibraryCoreAsync(string root, bool create)
     {
         var paths = new LibraryPaths(root);
         if (_lock is { } held && string.Equals(held.Paths.RootDirectory, paths.RootDirectory,
                 OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
         {
             await Settings.RefreshIndexAsync();
-            return;
+            return null;
         }
+        if (!create && !await Task.Run(() => LibraryFolder.IsLibrary(paths.RootDirectory)))
+            return $"There is no library at “{paths.RootDirectory}”.";
+        // Settled before anything is written, so declining leaves no empty library behind.
+        if (create && !await NavigateAsync(() => null)) { Status = NotSwitched; return null; }
+        // The folder was chosen before the prompts, which may have been open for a while.
+        if (create && !await Task.Run(() => LibraryFolder.IsFree(paths.RootDirectory)))
+            return $"“{paths.RootDirectory}” is in use now. Choose where to create the library again.";
         LibraryLock? owner = null;
         LibraryModel model;
         LibraryServices services;
@@ -616,10 +635,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         {
             owner = await Task.Run(() => LibraryLock.TryAcquire(paths));
             if (owner is null)
-            {
-                Status = "This library is open in another Home Video Library window. Close it there, then open it here.";
-                return;
-            }
+                return "This library is open in another Home Video Library window. Close it there, then open it here.";
             var catalog = new LibraryCatalog(paths);
             await Task.Run(() => catalog.InitializeAsync());
             libraryName = await catalog.ReadNameAsync();
@@ -638,13 +654,11 @@ public sealed class MainWindowViewModel : ViewModelBase
             load = await Task.Run(() => model.LoadAsync());
             recoverySnapshots = CountRecoverySnapshots(paths);
             unavailable = await tools;
-            await _dependencies.Settings.SaveRootAsync(root);
         }
         catch (Exception exception)
         {
             owner?.Dispose();
-            Status = exception.Message;
-            return;
+            return exception.Message;
         }
 
         try
@@ -652,9 +666,10 @@ public sealed class MainWindowViewModel : ViewModelBase
             if (!await NavigateAsync(() => null))
             {
                 owner.Dispose();
-                Status = "The library was not switched; the open page has work to finish or save first.";
-                return;
+                Status = NotSwitched;
+                return null;
             }
+            await _dependencies.Settings.SaveRootAsync(paths.RootDirectory);
             await ReleaseLibraryAsync();
         }
         catch
@@ -701,6 +716,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         if (_backfill is { } backfill && ToolsReady)
             _ = BackfillJob.RunAsync(Jobs, backfill, id => Volatile.Read(ref _page)?.Shows(id) == true,
                 () => ReferenceEquals(_model, model) && IsSettled);
+        return null;
     }
 
     private static int CountRecoverySnapshots(LibraryPaths paths)
@@ -786,9 +802,16 @@ public sealed class MainWindowViewModel : ViewModelBase
         else Status = $"The video from “{job.Title}” is no longer in the library.";
     }
 
-    /// <summary>A failure is announced at once; successes wait for the lane's summary.</summary>
+    /// <summary>A failure is announced at once; successes wait for the lane's summary. An imported video glows on the shelf
+    /// from now on.</summary>
     private void JobFinished(JobViewModel job)
     {
+        if (job is { Lane: JobLane.Import, Outcome: { IsSkipped: false, Outputs: { Count: > 0 } imported } })
+        {
+            // The model has the video already, but its change may still be on its way here.
+            if (_model is { } model && !ReferenceEquals(model.Snapshot, _shown)) RefreshView();
+            Shelf.MarkNew(imported);
+        }
         if (!job.HasFailed) return;
         ShowToast($"{job.Title}: {job.StatusText}");
         Play(ClickSoundKind.Rubber);

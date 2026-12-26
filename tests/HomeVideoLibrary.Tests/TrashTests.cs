@@ -25,7 +25,7 @@ public sealed class TrashTests : IDisposable
         var videos = new List<LibraryVideo>();
         for (var index = 0; index < names.Length; index++)
         {
-            var video = await AddVideoAsync(catalog, names[index], new DateTimeOffset(2000 - index, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            var video = await AddVideoAsync(catalog, names[index], new DateTimeOffset(1990 + index, 1, 1, 0, 0, 0, TimeSpan.Zero));
             _files.Set(catalog.GetVideoPath(video.RelativePath), VideoMetadata.Empty with { Title = names[index] });
             videos.Add(video);
         }

@@ -48,6 +48,9 @@
   <Color x:Key="Vcr.Color.Amber">#FF8F2E</Color>
   <Color x:Key="Vcr.Color.Amber.Ghost">#2A1A0E</Color>
   <Color x:Key="Vcr.Color.Focus">#8FC6DA</Color>
+  <!-- Just imported. Deeper than the focus ring, so the two are told apart. -->
+  <Color x:Key="Vcr.Color.New">#2F8CFF</Color>
+  <Color x:Key="Vcr.Color.New.Ghost">#122438</Color>
   <!-- The primary key's legend and edge: the amber VFD. -->
   <StaticResource x:Key="Vcr.Color.Primary" ResourceKey="Vcr.Color.Amber"/>
   <Color x:Key="Vcr.Color.Primary.Edge">#A0561A</Color>
@@ -93,6 +96,8 @@
   <SolidColorBrush x:Key="Vcr.Brush.Amber" Color="{StaticResource Vcr.Color.Amber}"/>
   <SolidColorBrush x:Key="Vcr.Brush.Amber.Ghost" Color="{StaticResource Vcr.Color.Amber.Ghost}"/>
   <SolidColorBrush x:Key="Vcr.Brush.Focus" Color="{StaticResource Vcr.Color.Focus}"/>
+  <SolidColorBrush x:Key="Vcr.Brush.New" Color="{StaticResource Vcr.Color.New}"/>
+  <SolidColorBrush x:Key="Vcr.Brush.New.Ghost" Color="{StaticResource Vcr.Color.New.Ghost}"/>
   <SolidColorBrush x:Key="Vcr.Brush.Primary" Color="{StaticResource Vcr.Color.Primary}"/>
   <SolidColorBrush x:Key="Vcr.Brush.Primary.Edge" Color="{StaticResource Vcr.Color.Primary.Edge}"/>
   <SolidColorBrush x:Key="Vcr.Brush.Primary.EdgeHover" Color="{StaticResource Vcr.Color.Primary.EdgeHover}"/>

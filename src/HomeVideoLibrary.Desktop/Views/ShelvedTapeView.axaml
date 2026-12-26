@@ -17,7 +17,7 @@
    <c:VhsSpine Focusable="False" IsTabStop="False"
     Label="{Binding Label}" Sticker="{Binding Spine.Sticker}" BrandText="{Binding Spine.BrandText}"
     Accent="{Binding Spine.AccentKey, Converter={x:Static views:ResourceConverter.Instance}}"
-    ShellText="{Binding ShellText}" Command="{Binding PullCommand}" ToolTip.Tip="{Binding ProblemDetail}"
+    ShellText="{Binding ShellText}" IsNew="{Binding IsNew}" Command="{Binding PullCommand}" ToolTip.Tip="{Binding ProblemDetail}"
     AutomationProperties.Name="{Binding Label}">
     <c:VhsSpine.LeadingContent>
      <LayoutTransformControl>

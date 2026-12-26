@@ -24,9 +24,9 @@ public sealed class LibrarySnapshot
     public ImmutableDictionary<Guid, ImmutableHashSet<Guid>> AlbumMembers { get; }
     public TagIndex Tags { get; }
 
-    /// <summary>Every video, newest recorded first (ties by id).</summary>
+    /// <summary>Every video, oldest recorded first (ties by import, so the parts of a split clip stay in order).</summary>
     public IReadOnlyList<VideoRecord> Chronological => _chronological ??=
-        Videos.Values.OrderByDescending(record => record.RecordedAt).ThenBy(record => record.Id).ToArray();
+        Videos.Values.OrderBy(record => record.RecordedAt).ThenBy(record => record.ImportedAt).ThenBy(record => record.Id).ToArray();
 
     public VideoRecord? Find(Guid videoId) => Videos.GetValueOrDefault(videoId);
     public VideoAlbum? FindAlbum(Guid albumId) => Albums.FirstOrDefault(album => album.Id == albumId);
