@@ -73,7 +73,7 @@ Detailed technical explanations (MKV anatomy, SQLite catalog structure, shelf pr
 **Key Characteristics:**
 - Pure monochrome dark 1-bit chrome (`#090a0b` and `#ecece8`) with zero neon glows, zero gradients, and zero blurred drop shadows.
 - Strictly 0px sharp corners, 1px solid borders, classic horizontal pinstripe title bars, and `[+]`/`[-]` WindowShade disclosures.
-- Full-color reserved exclusively for real Longplay desktop app screenshots.
+- Full-color reserved exclusively for real Longplay desktop app screenshots and recordings.
 
 ## Colors
 
