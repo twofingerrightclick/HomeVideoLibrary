@@ -9,7 +9,9 @@ Thesis: a personal video collection should feel like a shelf of labeled tapes, w
 
 Pinned world: dark iPhoto-like navigation; original native VHS shells, ruled pale labels, licensed Caveat handwriting; a hovered tape comes slightly toward the viewer (small scale-up and deeper shadow, no movement). No web or stock-photo substitute.
 
-First viewport: the collapsible left drawer provides search and albums; the main area shows chronological tape rows and a floating light month/year marker. Empty collections show folder/import guidance without synthetic entries. Selection actions stay visible above the shelf.
+First viewport: the collapsible left drawer provides search and albums; the main area shows chronological tape rows and a floating light month/year marker. Empty collections show folder/import guidance without synthetic entries. Selection actions float over the bottom of the shelf.
+
+A second, denser view stands the tapes upright on matte black shelves with embossed label-maker dates; a click takes one out by its top and turns it horizontal to read, scrub and open.
 
 Story: choose a root, import, browse or search, preview by moving across a spine, click to watch, mark chapters and save the story into the MKV. Check tapes to organize, or to trim, split or merge them into new videos.
 

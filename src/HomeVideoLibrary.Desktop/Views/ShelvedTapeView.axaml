@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:vm="using:HomeVideoLibrary.Desktop.ViewModels" xmlns:c="using:HomeVideoLibrary.UI.Controls" xmlns:views="using:HomeVideoLibrary.Desktop.Views"
+ x:Class="HomeVideoLibrary.Desktop.Views.ShelvedTapeView" x:DataType="vm:TapeViewModel" ClipToBounds="False">
+ <UserControl.Styles>
+  <!-- Its slot keeps its place, which the tape in hand returns to. -->
+  <Style Selector="LayoutTransformControl.offShelf">
+   <Setter Property="Opacity" Value="0"/>
+   <Setter Property="IsHitTestVisible" Value="False"/>
+  </Style>
+ </UserControl.Styles>
+ <!-- A tape standing on the upright shelf, with the date label on the board under it. The list item takes keyboard focus. -->
+ <Panel>
+  <!-- A quarter turn clockwise: the title reads top to bottom, and the sticker's sideways print comes upright. -->
+  <LayoutTransformControl x:Name="Slot" Height="{DynamicResource Vcr.Size.Shelf.Tape}" Margin="{DynamicResource Vcr.Margin.Shelf.Tape}"
+   HorizontalAlignment="Center" VerticalAlignment="Top" ClipToBounds="False" Classes.offShelf="{Binding IsOffShelf}">
+   <LayoutTransformControl.LayoutTransform><RotateTransform Angle="90"/></LayoutTransformControl.LayoutTransform>
+   <c:VhsSpine Focusable="False" IsTabStop="False"
+    Label="{Binding Label}" Sticker="{Binding Spine.Sticker}" BrandText="{Binding Spine.BrandText}"
+    Accent="{Binding Spine.AccentKey, Converter={x:Static views:ResourceConverter.Instance}}"
+    ShellText="{Binding ShellText}" Command="{Binding PullCommand}" ToolTip.Tip="{Binding ProblemDetail}"
+    AutomationProperties.Name="{Binding Label}">
+    <c:VhsSpine.LeadingContent>
+     <LayoutTransformControl>
+      <LayoutTransformControl.LayoutTransform><RotateTransform Angle="-90"/></LayoutTransformControl.LayoutTransform>
+      <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Focusable="False" AutomationProperties.Name="Select video"
+       ToolTip.Tip="Select for albums or clip editing"/>
+     </LayoutTransformControl>
+    </c:VhsSpine.LeadingContent>
+   </c:VhsSpine>
+  </LayoutTransformControl>
+  <!-- Where a month begins, and again where a shelf does. -->
+  <Border Classes="embossed" VerticalAlignment="Bottom">
+   <Border.IsVisible>
+    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+     <Binding Path="HasMonthHeader"/>
+     <Binding Path="$parent[ListBoxItem].(c:VhsShelfPanel.StartsShelf)"/>
+    </MultiBinding>
+   </Border.IsVisible>
+   <Viewbox StretchDirection="DownOnly"><TextBlock Text="{Binding ShelfDate}"/></Viewbox>
+  </Border>
+ </Panel>
+</UserControl>

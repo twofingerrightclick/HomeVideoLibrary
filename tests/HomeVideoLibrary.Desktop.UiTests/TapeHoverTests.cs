@@ -100,7 +100,7 @@ public sealed class TapeHoverTests : IDisposable
             Store = new HoverStripStore(paths, frames);
             _scheduler = new HoverStripScheduler(Store, _ => video, () => false);
             var tape = new TapeViewModel(Record, (_, _) => { }, shelved => new TapePreviewSession(shelved.Record, _scheduler),
-                (_, _) => Task.CompletedTask, _ => { });
+                (_, _) => Task.CompletedTask, _ => { }, _ => { });
             _view = new TapeView { DataContext = tape, Width = 750, Height = 100, HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top };
             _window = new Window { Content = _view, Width = 1000, Height = 400 };

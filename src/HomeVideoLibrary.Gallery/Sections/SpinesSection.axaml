@@ -47,5 +47,30 @@
         </Grid>
       </StackPanel>
     </Border>
+
+    <Border Classes="gallery-plate">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="gallery-note" Text="VhsShelfPanel stands a list's tapes on matte black shelves and wraps them to the next one"/>
+        <ListBox Height="588" Padding="0" Background="Transparent">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate><c:VhsShelfPanel/></ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Padding" Value="0"/>
+              <Setter Property="VerticalContentAlignment" Value="Top"/>
+            </Style>
+            <Style Selector="LayoutTransformControl.upright">
+              <Setter Property="Height" Value="{DynamicResource Vcr.Size.Shelf.Tape}"/>
+              <Setter Property="Margin" Value="{DynamicResource Vcr.Margin.Shelf.Tape}"/>
+              <Setter Property="LayoutTransform"><RotateTransform Angle="90"/></Setter>
+            </Style>
+          </ListBox.Styles>
+          <LayoutTransformControl Classes="upright"><c:VhsSpine Sticker="Branded" BrandText="SH" ShellText="E-180" Accent="#7D2A35" Label="Christmas '91"/></LayoutTransformControl>
+          <LayoutTransformControl Classes="upright"><c:VhsSpine Sticker="Graph" BrandText="TMT" ShellText="E-120" Accent="#3F5F95" Label="Little league finals"/></LayoutTransformControl>
+          <LayoutTransformControl Classes="upright"><c:VhsSpine Sticker="Cream" ShellText="T-160" Accent="#E35A44" Label="Lake Tahoe, summer 1994"/></LayoutTransformControl>
+        </ListBox>
+      </StackPanel>
+    </Border>
   </StackPanel>
 </UserControl>

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace HomeVideoLibrary.Infrastructure;
 
@@ -26,6 +27,13 @@ public sealed class LibrarySettings(string? settingsPath = null)
 
     public Task SaveSoundEffectsAsync(bool enabled, CancellationToken cancellationToken = default) =>
         UpdateAsync(settings => settings with { SoundEffects = enabled }, cancellationToken);
+
+    /// <summary>How the library shows its tapes; upright when unset or unreadable.</summary>
+    public async Task<ShelfLayout> LoadShelfLayoutAsync(CancellationToken cancellationToken = default) =>
+        (await LoadAsync(cancellationToken)).ShelfLayout;
+
+    public Task SaveShelfLayoutAsync(ShelfLayout layout, CancellationToken cancellationToken = default) =>
+        UpdateAsync(settings => settings with { ShelfLayout = layout }, cancellationToken);
 
     private async Task UpdateAsync(Func<Settings, Settings> change, CancellationToken cancellationToken)
     {
@@ -65,5 +73,6 @@ public sealed class LibrarySettings(string? settingsPath = null)
         }
     }
 
-    private sealed record Settings(string? LibraryRoot = null, bool SoundEffects = false);
+    private sealed record Settings(string? LibraryRoot = null, bool SoundEffects = false,
+        [property: JsonConverter(typeof(JsonStringEnumConverter<ShelfLayout>))] ShelfLayout ShelfLayout = ShelfLayout.Upright);
 }

@@ -19,6 +19,8 @@ public sealed class ShelfViewModel : ViewModelBase
     private string _searchText = "";
     private TapeViewModel? _topVisible;
     private ICommand? _moveToTrashCommand;
+    private TapeViewModel? _pulledTape;
+    private bool _isTapeOut;
 
     /// <param name="createPreview">Starts a hover preview for a tape, or null when previews are unavailable.</param>
     /// <param name="open">Opens a video, optionally at a position.</param>
@@ -27,7 +29,9 @@ public sealed class ShelfViewModel : ViewModelBase
         _createPreview = createPreview; _open = open;
         SelectAllCommand = new RelayCommand(SelectAllVisible, () => Tapes.Count > 0);
         ClearSelectionCommand = new RelayCommand(ClearSelection, () => HasSelection);
-        ClearCommand = new RelayCommand(() => { if (HasSelection) ClearSelection(); else SearchText = ""; }, () => HasSelection || SearchText.Length > 0);
+        PutBackCommand = new RelayCommand(PutBack, () => IsTapeOut);
+        ClearCommand = new RelayCommand(() => { if (IsTapeOut) PutBack(); else if (HasSelection) ClearSelection(); else SearchText = ""; },
+            () => IsTapeOut || HasSelection || SearchText.Length > 0);
         ClearSearchCommand = new RelayCommand(() => SearchText = "", () => SearchText.Length > 0);
     }
 
@@ -44,7 +48,9 @@ public sealed class ShelfViewModel : ViewModelBase
 
     public RelayCommand SelectAllCommand { get; }
     public RelayCommand ClearSelectionCommand { get; }
-    /// <summary>Esc: clears the selection first, then the search.</summary>
+    /// <summary>Puts the tape in hand back on the upright shelf.</summary>
+    public RelayCommand PutBackCommand { get; }
+    /// <summary>Esc: puts back the tape in hand first, then clears the selection, then the search.</summary>
     public RelayCommand ClearCommand { get; }
     public RelayCommand ClearSearchCommand { get; }
 
@@ -55,6 +61,47 @@ public sealed class ShelfViewModel : ViewModelBase
         set { if (SetProperty(ref _moveToTrashCommand, value)) OnPropertyChanged(nameof(HasMoveToTrash)); }
     }
     public bool HasMoveToTrash => MoveToTrashCommand is not null;
+
+    /// <summary>The tape taken off the upright shelf, until it is back in its slot.</summary>
+    public TapeViewModel? PulledTape
+    {
+        get => _pulledTape;
+        private set
+        {
+            var previous = _pulledTape;
+            if (!SetProperty(ref _pulledTape, value)) return;
+            if (previous is not null) previous.IsOffShelf = false;
+            if (value is not null) value.IsOffShelf = true;
+        }
+    }
+
+    /// <summary>Whether <see cref="PulledTape"/> is in hand (or on its way there) rather than going back.</summary>
+    public bool IsTapeOut
+    {
+        get => _isTapeOut;
+        private set
+        {
+            if (!SetProperty(ref _isTapeOut, value)) return;
+            PutBackCommand.RaiseCanExecuteChanged(); ClearCommand.RaiseCanExecuteChanged();
+        }
+    }
+
+    private void Pull(TapeViewModel tape)
+    {
+        if (tape != PulledTape) FinishPutBack();
+        PulledTape = tape;
+        IsTapeOut = true;
+    }
+
+    /// <summary>Starts putting the tape back; the view calls <see cref="FinishPutBack"/> once it is in its slot.</summary>
+    private void PutBack() => IsTapeOut = false;
+
+    /// <summary>The tape is back in its slot: called when its return has played, or to skip that.</summary>
+    public void FinishPutBack()
+    {
+        PulledTape = null;
+        IsTapeOut = false;
+    }
 
     public int SelectedCount => _selection.Count;
     public bool HasSelection => _selection.Count > 0;
@@ -93,7 +140,7 @@ public sealed class ShelfViewModel : ViewModelBase
         foreach (var hit in hits)
         {
             if (!_tapeIndex.TryGetValue(hit.Video.Id, out var tape))
-                _tapeIndex[hit.Video.Id] = tape = new TapeViewModel(hit.Video, SetSelection, _createPreview, _open, SelectRange, _selection.Contains(hit.Video.Id));
+                _tapeIndex[hit.Video.Id] = tape = new TapeViewModel(hit.Video, SetSelection, _createPreview, _open, SelectRange, Pull, _selection.Contains(hit.Video.Id));
             tape.MatchedChapter = hit.Chapter;
             desired.Add(tape);
         }
@@ -110,6 +157,7 @@ public sealed class ShelfViewModel : ViewModelBase
             previousMonth = month;
         }
         _visibleIds.Clear(); _visibleIds.UnionWith(desired.Select(tape => tape.Id));
+        if (PulledTape is { } pulled && !_visibleIds.Contains(pulled.Id)) FinishPutBack();
         if (_topVisible is { } top && !_visibleIds.Contains(top.Id)) _topVisible = null;
         OnPropertyChanged(nameof(StickyMonth)); OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(CountLabel));
         SelectAllCommand.RaiseCanExecuteChanged(); ClearCommand.RaiseCanExecuteChanged(); ClearSearchCommand.RaiseCanExecuteChanged();

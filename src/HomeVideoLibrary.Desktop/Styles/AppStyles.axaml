@@ -87,6 +87,15 @@
   <Setter Property="LetterSpacing" Value="{DynamicResource Vcr.LetterSpacing.Legend}"/>
  </Style>
 
+ <!-- A bar of actions floating over the bottom of the shelf. -->
+ <Style Selector="Border.bezel.floating">
+  <Setter Property="HorizontalAlignment" Value="Center"/>
+  <Setter Property="VerticalAlignment" Value="Bottom"/>
+  <Setter Property="Margin" Value="20,0,20,12"/>
+  <Setter Property="Padding" Value="12,8"/>
+  <Setter Property="BoxShadow" Value="{DynamicResource Vcr.Shadow.Popup}"/>
+ </Style>
+
  <!-- Short confirmation label floating over the shelf. -->
  <Style Selector="Border.toast">
   <Setter Property="HorizontalAlignment" Value="Center"/>
@@ -102,7 +111,8 @@
  <!-- The shelf list: rows carry no fill of their own; the spine is the item. Keyboard focus rings the row. -->
  <Style Selector="ListBox.shelf">
   <Setter Property="Background" Value="Transparent"/>
-  <Setter Property="Padding" Value="0,4,0,8"/>
+  <!-- The room below the last tape lets it scroll clear of the floating selection bar, also when that wraps. -->
+  <Setter Property="Padding" Value="0,4,0,96"/>
  </Style>
  <Style Selector="ListBox.shelf ListBoxItem">
   <Setter Property="FocusAdorner" Value="{x:Null}"/>
@@ -111,11 +121,36 @@
   <Setter Property="Padding" Value="4,0"/>
   <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
  </Style>
+ <Style Selector="ListBox.shelf.upright">
+  <Setter Property="Padding" Value="0"/>
+ </Style>
+ <Style Selector="ListBox.shelf.upright ListBoxItem">
+  <Setter Property="Padding" Value="0"/>
+  <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+ </Style>
+
+ <!-- Label-maker strip on a shelf's board: raised white capitals on glossy black. -->
+ <Style Selector="Border.embossed">
+  <Setter Property="Height" Value="22"/>
+  <Setter Property="Margin" Value="1,0,1,8"/>
+  <Setter Property="Padding" Value="5,0"/>
+  <Setter Property="CornerRadius" Value="1.5"/>
+  <Setter Property="Background" Value="{DynamicResource Vcr.Brush.Embossed}"/>
+  <Setter Property="BoxShadow" Value="{DynamicResource Vcr.Shadow.Embossed}"/>
+ </Style>
+ <Style Selector="Border.embossed TextBlock">
+  <Setter Property="FontFamily" Value="{DynamicResource Vcr.Font.Legend}"/>
+  <Setter Property="FontWeight" Value="Bold"/>
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="LetterSpacing" Value="1.2"/>
+  <Setter Property="Foreground" Value="{DynamicResource Vcr.Brush.Embossed.Letter}"/>
+ </Style>
+
  <!-- Opening a tape from the shelf plays it coming out toward the viewer, unless the user asked for reduced motion. -->
- <Style Selector="ListBox.shelf c|VhsSpine">
+ <Style Selector="ListBox.shelf:not(.upright) c|VhsSpine, c|VhsPullOut c|VhsSpine">
   <Setter Property="OpenTransition" Value="True"/>
  </Style>
- <Style Selector="Window.reduced-motion ListBox.shelf c|VhsSpine">
+ <Style Selector="Window.reduced-motion ListBox.shelf c|VhsSpine, Window.reduced-motion c|VhsPullOut c|VhsSpine">
   <Setter Property="OpenTransition" Value="False"/>
  </Style>
 
@@ -126,7 +161,7 @@
  <Style Selector="ListBox.shelf ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.shelf ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.shelf ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.shelf ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
   <Setter Property="Background" Value="Transparent"/>
  </Style>
- <Style Selector="ListBox.shelf ListBoxItem:focus-visible c|VhsSpine /template/ Border#PART_FocusRing">
+ <Style Selector="ListBox.shelf ListBoxItem:focus-visible c|VhsSpine /template/ Border#PART_FocusRing, c|VhsPullOut :focus-visible c|VhsSpine /template/ Border#PART_FocusRing">
   <Setter Property="IsVisible" Value="True"/>
  </Style>
 

@@ -26,6 +26,7 @@ public sealed class SettingsViewModel : ViewModelBase
     private IReadOnlyList<string> _indexErrors = [];
     private string _libraryRoot = "Choose a library folder to begin", _indexStatus = "", _toolHealth = "";
     private bool _isIndexing, _soundEffects;
+    private ShelfLayout _shelfLayout = ShelfLayout.Upright;
     private UpdateSnapshot _updateSnapshot;
 
     /// <param name="toolsReady">Whether every media tool answered; refreshing needs them.</param>
@@ -96,12 +97,46 @@ public sealed class SettingsViewModel : ViewModelBase
         }
     }
 
-    /// <summary>Applies the saved sound setting; enabling the service starts its audio device in the background.</summary>
+    /// <summary>How the library shows its tapes. User-edited; applied at once and saved with the settings.</summary>
+    public ShelfLayout ShelfLayout
+    {
+        get => _shelfLayout;
+        set
+        {
+            if (!SetProperty(ref _shelfLayout, value)) return;
+            NotifyShelfLayout();
+            _ = SaveShelfLayoutAsync(value);
+        }
+    }
+
+    /// <summary>The two layout keys. Each only turns its layout on; the other key turns it off.</summary>
+    public bool IsStackedShelf { get => ShelfLayout == ShelfLayout.Stacked; set { if (value) ShelfLayout = ShelfLayout.Stacked; } }
+    public bool IsUprightShelf { get => ShelfLayout == ShelfLayout.Upright; set { if (value) ShelfLayout = ShelfLayout.Upright; } }
+
+    private void NotifyShelfLayout()
+    {
+        OnPropertyChanged(nameof(IsStackedShelf)); OnPropertyChanged(nameof(IsUprightShelf));
+    }
+
+    /// <summary>Applies the saved sound and layout settings; enabling the sound service starts its audio device in the
+    /// background.</summary>
     public async Task LoadAsync()
     {
         _soundEffects = await _settings.LoadSoundEffectsAsync();
         _sounds.IsEnabled = _soundEffects;
         OnPropertyChanged(nameof(SoundEffects));
+        _shelfLayout = await _settings.LoadShelfLayoutAsync();
+        OnPropertyChanged(nameof(ShelfLayout));
+        NotifyShelfLayout();
+    }
+
+    private async Task SaveShelfLayoutAsync(ShelfLayout layout)
+    {
+        try { await _settings.SaveShelfLayoutAsync(layout); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _status("The view changed, but the setting could not be saved: " + exception.Message);
+        }
     }
 
     private async Task SaveSoundEffectsAsync(bool enabled)

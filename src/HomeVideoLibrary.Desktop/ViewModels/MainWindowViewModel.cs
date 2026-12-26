@@ -102,6 +102,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             OpenLibraryAsync, () => IsSettled && !Jobs.HasActive, () => Page is null && !Jobs.HasActive, message => Status = message,
             _updater, dependencies.Post);
         Settings.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(SettingsViewModel.IsIndexing)) _strips?.BusyChanged(); };
+        Settings.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(SettingsViewModel.ShelfLayout)) Shelf.FinishPutBack(); };
         Shelf.SelectionChanged += UpdateCommands;
         Shelf.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(ShelfViewModel.IsEmpty)) NotifyViewState(); };
         Albums.PropertyChanged += (_, args) =>
@@ -214,6 +215,7 @@ public sealed class MainWindowViewModel : ViewModelBase
             if (!SetProperty(ref _page, value)) return;
             if (previous is not null) previous.PropertyChanged -= PagePropertyChanged;
             if (value is not null) value.PropertyChanged += PagePropertyChanged;
+            Shelf.FinishPutBack();
             OnPropertyChanged(nameof(HasPage)); OnPropertyChanged(nameof(IsShelfShown)); OnPropertyChanged(nameof(IsChromeShown));
             OnPropertyChanged(nameof(ShowsShellBackKey));
             UpdateCommands();

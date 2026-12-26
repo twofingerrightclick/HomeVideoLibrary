@@ -26,7 +26,7 @@ surfaces (drawer edge, toast, sticky pill, notices, shelf rows) live in
 
 The library restyles stock controls (Button becomes a plastic key, ToggleButton a latch key) and adds:
 PlasticButton, RubberButton, LatchButton, LegendFrame, `TabControl.inspector`, ScrubBar, ChapterListItem,
-ChapterPlaceholderRow, TagChipInput, VhsSpine, LcdCounter, `Slider.volume`, SectionHeader and VcrDialog. The
+ChapterPlaceholderRow, TagChipInput, VhsSpine, VhsShelfPanel, VhsPullOut, LcdCounter, `Slider.volume`, SectionHeader and VcrDialog. The
 gallery (`dotnet run --project src/HomeVideoLibrary.Gallery`) shows every control in every state.
 
 **The Amber Key Rule.** The one primary action of a view or dialog (IMPORT VIDEOS, SAVE, RENDER) is a dark plastic key
@@ -51,16 +51,16 @@ the platform default; digital counters use DSEG7 Classic.
   - SETTINGS and the index status.
   - Album rows are drop targets for dragged tapes and have a context menu: Rename, Add selected videos, Delete
     album.
-- **Toolbar:** sidebar latch, view title and count, ADD VIDEOS… (when an album is shown) and IMPORT VIDEOS
-  (primary). Importing shows no progress here; it is a job in the Activity drawer.
-- **Selection bar** (only with a selection):
+- **Toolbar:** sidebar latch, view title and count, ADD VIDEOS… (when an album is shown), the stack / shelf keys (one
+  stays latched; the choice is saved in `settings.json`) and IMPORT VIDEOS (primary). Importing shows no progress here; it is a job in the Activity drawer.
+- **Selection bar** (only with a selection), floating over the bottom edge of the tapes so it never moves them:
   - The count, plus how many the view hides.
   - PLAY, ADD TO ALBUM ▾, NEW ALBUM.
   - TRIM / SPLIT (one selected) and MERGE (two or more).
   - REMOVE FROM ALBUM (when an album is shown), MOVE TO TRASH, and REMOVE FROM LIBRARY (only for videos whose file is
     missing).
   - A clear key.
-- **Shelf:** one virtualized column with one spine per row, in a stack centered at no more than 760 px wide.
+- **Stack view:** one virtualized column with one spine per row, in a stack centered at no more than 760 px wide.
   - A month divider precedes the first tape of each month. A paper pill pinned at the top shows the month at the
     viewport top.
   - A search that matched a chapter adds a "▸ 12:34 · title" line that opens the tape at that chapter.
@@ -81,6 +81,20 @@ the platform default; digital counters use DSEG7 Classic.
     in `.cache/strips`, never the chosen thumbnails); "Preparing preview" shows until the strip exists. Reduced
     motion (macOS setting) keeps the tape still.
   - Clicking a tape plays it coming out toward the viewer (180 ms scale-up and fade) before its page opens; skipped with reduced motion.
+- **Shelf view** (default)**:** the same tapes standing upright, 500 px tall, side by side on matte black shelves that run edge to edge
+  and continue empty below the last tape (`VhsShelfPanel`, virtualized by shelf). It has the same order, selection,
+  dragging and context menu as the stack. It has no month pill; the boards show the dates.
+  - Titles read top to bottom, which stands the sticker's printed art upright. The check box is at the top.
+  - The board carries black label-maker strips with raised white letters ("DEC 1999"), under the first tape of each month
+    and the first tape of each shelf. They never exceed one tape's width, so neighbours never collide.
+  - Clicking a tape (or Enter) takes it off the shelf (`VhsPullOut`, 620 ms): it rocks forward on its bottom edge as if
+    hooked by the top, showing the cassette's end in perspective, then turns horizontal in the middle, up to 900 px wide,
+    over the dimmed shelf. Its slot stays empty meanwhile. Moving along it scrubs previews and clicking it (or Enter)
+    plays it, exactly as in the stack; a matched chapter's link sits under it. It also takes the stack's selection
+    clicks, dragging and context menu. A double-click takes a tape out once; its second click does not put it back.
+  - Clicking beside it, or Esc, plays the way back. Reduced motion moves it at once.
+- **Pointer presses never scroll** either view: the list scrolls only for the wheel, scroll bar and keyboard focus, so a
+  partly visible tape stays under the pointer when it is checked or clicked.
 - **Status bar:** the status line and the Activity key. Its light is on while a job is queued or running and its text
   summarizes the current job, how many wait, and failures, on one line trimmed to a 100 px key; the tooltip and
   accessible name carry the whole summary. It opens the Activity drawer, a native popup so it also
@@ -140,7 +154,7 @@ chords such as Cmd/Ctrl+S still work there) and plays the sound of the on-screen
 | Scope | Keys |
 |---|---|
 | Global | Cmd/Ctrl+F search, Cmd/Ctrl+I import, Cmd/Ctrl+, settings |
-| Library | Arrows/Home/End/Page move between tapes; Enter play; Space / Shift+Space select / range; Cmd/Ctrl+A select all; Esc clears selection, then search; Cmd/Ctrl+N new album from selection; F2 rename the focused album; Delete/Backspace move to Trash, or remove from the shown album; Cmd+Backspace / Ctrl+Delete move to Trash in any view; Cmd/Ctrl+Shift+M merge |
+| Library | Arrows/Home/End/Page move between tapes; Enter play (in the shelf view, first take the tape out); Space / Shift+Space select / range; Cmd/Ctrl+A select all; Esc puts back the tape in hand, then clears selection, then search; Cmd/Ctrl+N new album from selection; F2 rename the focused album; Delete/Backspace move to Trash, or remove from the shown album; Cmd+Backspace / Ctrl+Delete move to Trash in any view; Cmd/Ctrl+Shift+M merge |
 | Video page | Space / K play; Left / Right seek 5 s (Shift 1 s); J / L seek 10 s; Home / End; [ ] or Page Up / Down previous / next chapter; Up / Down volume; 0 mute; C add chapter; M add moment; I / O trim in / out; F2 rename chapter; Delete / Backspace remove the focused chapter; Shift+C capture frame; F fullscreen; Esc leaves fullscreen, then the page; Cmd/Ctrl+S save; Cmd/Ctrl+\ inspector; Cmd/Ctrl+1 to 5 tabs |
 | Merge page | Alt+Up / Down move the selected clip; Esc back |
 

@@ -13,9 +13,28 @@ public class LatchButton : ToggleButton
 {
     public static readonly StyledProperty<Geometry?> IconProperty = Vcr.IconProperty.AddOwner<LatchButton>();
 
+    /// <summary>Whether pressing the checked key leaves it checked, for keys that each choose one of several modes: only
+    /// choosing another mode releases it.</summary>
+    public static readonly StyledProperty<bool> StaysLatchedProperty =
+        AvaloniaProperty.Register<LatchButton, bool>(nameof(StaysLatched));
+
     public Geometry? Icon
     {
         get => GetValue(IconProperty);
         set => SetValue(IconProperty, value);
+    }
+
+    public bool StaysLatched
+    {
+        get => GetValue(StaysLatchedProperty);
+        set => SetValue(StaysLatchedProperty, value);
+    }
+
+    protected override void Toggle()
+    {
+        if (!StaysLatched || IsChecked != true)
+        {
+            base.Toggle();
+        }
     }
 }

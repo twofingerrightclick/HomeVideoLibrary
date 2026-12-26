@@ -29,6 +29,41 @@
   <Style Selector="Button.searchHelp:focus-visible /template/ Border#HelpFocus">
    <Setter Property="BorderBrush" Value="{DynamicResource Vcr.Brush.Focus}"/>
   </Style>
+  <Style Selector="Grid.tapes">
+   <Setter Property="Margin" Value="20,12,0,0"/>
+  </Style>
+  <!-- The shelves run from edge to edge. -->
+  <Style Selector="Grid.tapes.upright">
+   <Setter Property="Margin" Value="0,12,0,0"/>
+  </Style>
+  <!-- The two ways to show the tapes: a pile of horizontal spines (default), or upright on shelves. -->
+  <Style Selector="ListBox#TapeList">
+   <Setter Property="ItemTemplate">
+    <DataTemplate x:DataType="vm:TapeViewModel">
+     <!-- One spine per row in a centered stack: as wide as the shelf allows up to a comfortable size; the spine
+          itself keeps real VHS proportions, so its height follows. -->
+     <Grid Margin="{StaticResource ShelfTapeMargin}" MaxWidth="{StaticResource ShelfStackWidth}" HorizontalAlignment="Center">
+      <StackPanel Spacing="2">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding HasMonthHeader}" Height="22" Margin="0,8,0,0">
+       <TextBlock Classes="legend" Text="{Binding MonthHeader}" VerticalAlignment="Center"/>
+       <Border Grid.Column="1" Classes="rule" VerticalAlignment="Center"/>
+      </Grid>
+      <views:TapeView/>
+      <Button Classes="link" Content="{Binding MatchedChapterLabel}" Command="{Binding OpenAtMatchCommand}" IsVisible="{Binding HasMatchedChapter}"
+       Margin="64,0,0,0" HorizontalAlignment="Left"/>
+      </StackPanel>
+     </Grid>
+    </DataTemplate>
+   </Setter>
+  </Style>
+  <Style Selector="ListBox#TapeList.upright">
+   <Setter Property="ItemsPanel">
+    <ItemsPanelTemplate><c:VhsShelfPanel/></ItemsPanelTemplate>
+   </Setter>
+   <Setter Property="ItemTemplate">
+    <DataTemplate x:DataType="vm:TapeViewModel"><views:ShelvedTapeView/></DataTemplate>
+   </Setter>
+  </Style>
  </Window.Styles>
  <Grid ColumnDefinitions="Auto,*">
 
@@ -146,7 +181,7 @@
   </Border>
 
   <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto">
-   <!-- Toolbar, banners and selection bar: the shelf's chrome. A page brings its own toolbar. -->
+   <!-- Toolbar and banners: the shelf's chrome. A page brings its own toolbar. -->
    <StackPanel IsVisible="{Binding IsShelfShown}" Margin="20,16,20,0" Spacing="12">
     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
      <c:LatchButton Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Album}" IsChecked="{Binding IsDrawerOpen, Mode=TwoWay}"
@@ -158,6 +193,12 @@
        IsVisible="{Binding Albums.CanStartAdding}" VerticalAlignment="Center"/>
      </StackPanel>
      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+      <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+       <c:LatchButton Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Album}" StaysLatched="True"
+        IsChecked="{Binding Settings.IsStackedShelf, Mode=TwoWay}" ToolTip.Tip="Stack: tapes in one pile" AutomationProperties.Name="Stack view"/>
+       <c:LatchButton Classes="icon toolbar" Icon="{StaticResource Vcr.Icon.Shelf}" StaysLatched="True"
+        IsChecked="{Binding Settings.IsUprightShelf, Mode=TwoWay}" ToolTip.Tip="Shelf: tapes standing side by side" AutomationProperties.Name="Shelf view"/>
+      </StackPanel>
       <c:PlasticButton Classes="primary" Content="IMPORT VIDEOS" Icon="{StaticResource Vcr.Icon.Import}" IsEnabled="{Binding Import.CanImport}">
        <c:PlasticButton.Flyout>
         <MenuFlyout>
@@ -192,7 +233,58 @@
       </StackPanel>
      </Grid>
     </Border>
-    <Border Classes="bezel" Padding="12,8" IsVisible="{Binding Shelf.HasSelection}">
+   </StackPanel>
+
+   <c:PlasticButton Classes="toolbar" Content="◀ LIBRARY" Command="{Binding BackCommand}" IsVisible="{Binding ShowsShellBackKey}"
+    HorizontalAlignment="Left" Margin="20,12,20,0" ToolTip.Tip="Back to the library (Esc)"/>
+
+   <!-- Shelf: a virtualized list of tapes, stacked under a sticky month pill, or upright. -->
+   <Grid Grid.Row="2" Classes="tapes" Classes.upright="{Binding Settings.IsUprightShelf}" IsVisible="{Binding IsShelfShown}">
+    <ListBox x:Name="TapeList" Classes="shelf" Classes.upright="{Binding Settings.IsUprightShelf}" ItemsSource="{Binding Shelf.Tapes}" SelectionMode="Single"
+     AutoScrollToSelectedItem="False" ScrollViewer.BringIntoViewOnFocusChange="False"
+     IsVisible="{Binding !Shelf.IsEmpty}" AutomationProperties.Name="Chronological video tapes">
+     <ListBox.ContextMenu>
+      <ContextMenu>
+       <MenuItem Header="Play" Command="{Binding PlaySelectedCommand}"/>
+       <MenuItem Header="Add to album" ItemsSource="{Binding Albums.Rows}" ItemContainerTheme="{StaticResource AddToAlbumItem}"/>
+       <MenuItem Header="New album from selection…" Command="{Binding Albums.CreateFromSelectionCommand}"/>
+       <MenuItem Header="Remove from album" Command="{Binding Albums.RemoveSelectedCommand}" IsVisible="{Binding !Albums.IsAllVideos}"/>
+       <MenuItem Header="Trim / split…" Command="{Binding TrimSelectedCommand}"/>
+       <MenuItem Header="Merge selected…" Command="{Binding MergeSelectedCommand}"/>
+       <Separator IsVisible="{Binding Shelf.HasMoveToTrash}"/>
+       <MenuItem Header="Move to Trash" Command="{Binding Shelf.MoveToTrashCommand}" IsVisible="{Binding Shelf.HasMoveToTrash}"/>
+       <MenuItem Header="Remove from library" Command="{Binding Trash.RemoveMissingCommand}" IsVisible="{Binding Trash.HasMissingSelected}"/>
+      </ContextMenu>
+     </ListBox.ContextMenu>
+    </ListBox>
+    <!-- Pinned over the stack's month dividers, aligned with the centered stack. An upright shelf has dates on its boards instead. -->
+    <Grid MaxWidth="{StaticResource ShelfStackWidth}" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="32,8,44,0"
+     IsHitTestVisible="False">
+     <Grid.IsVisible>
+      <MultiBinding Converter="{x:Static BoolConverters.And}">
+       <Binding Path="!Shelf.IsEmpty"/>
+       <Binding Path="Settings.IsStackedShelf"/>
+      </MultiBinding>
+     </Grid.IsVisible>
+     <Border Classes="pill" HorizontalAlignment="Left" Margin="-6,0,0,0">
+      <TextBlock Text="{Binding Shelf.StickyMonth}"/>
+     </Border>
+    </Grid>
+    <!-- The tape taken off the upright shelf: the same spine as in the stack, so it scrubs, selects and opens alike. -->
+    <c:VhsPullOut x:Name="PullOut" Content="{Binding Shelf.PulledTape}" DismissCommand="{Binding Shelf.PutBackCommand}"
+     IsVisible="{Binding Shelf.PulledTape, Converter={x:Static ObjectConverters.IsNotNull}}" KeyboardNavigation.TabNavigation="Cycle">
+     <c:VhsPullOut.ContentTemplate>
+      <DataTemplate x:DataType="vm:TapeViewModel">
+       <Panel>
+        <views:TapeView Focusable="True"/>
+        <Button Classes="link" Content="{Binding MatchedChapterLabel}" Command="{Binding OpenAtMatchCommand}" IsVisible="{Binding HasMatchedChapter}"
+         Margin="64,0,0,-32" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
+       </Panel>
+      </DataTemplate>
+     </c:VhsPullOut.ContentTemplate>
+    </c:VhsPullOut>
+    <!-- Selection actions float over the bottom edge: taking space from the shelf would move the tapes under the pointer. -->
+    <Border x:Name="SelectionBar" Classes="bezel floating" IsVisible="{Binding Shelf.HasSelection}">
      <WrapPanel>
       <TextBlock Classes="legend" Text="{Binding Shelf.SelectionLabel}" VerticalAlignment="Center" Margin="0,0,14,0"/>
       <c:PlasticButton Classes="toolbar" Content="PLAY" Icon="{StaticResource Vcr.Icon.Play}" Command="{Binding PlaySelectedCommand}" Margin="0,2,8,2"/>
@@ -217,53 +309,6 @@
        ToolTip.Tip="Clear selection" AutomationProperties.Name="Clear selection" Margin="0,2,0,2"/>
      </WrapPanel>
     </Border>
-   </StackPanel>
-
-   <c:PlasticButton Classes="toolbar" Content="◀ LIBRARY" Command="{Binding BackCommand}" IsVisible="{Binding ShowsShellBackKey}"
-    HorizontalAlignment="Left" Margin="20,12,20,0" ToolTip.Tip="Back to the library (Esc)"/>
-
-   <!-- Shelf: one virtualized column of spines with month dividers and a sticky month pill. -->
-   <Grid Grid.Row="2" IsVisible="{Binding IsShelfShown}" Margin="20,12,0,0">
-    <ListBox x:Name="TapeList" Classes="shelf" ItemsSource="{Binding Shelf.Tapes}" SelectionMode="Single"
-     IsVisible="{Binding !Shelf.IsEmpty}" AutomationProperties.Name="Chronological video tapes">
-     <ListBox.ContextMenu>
-      <ContextMenu>
-       <MenuItem Header="Play" Command="{Binding PlaySelectedCommand}"/>
-       <MenuItem Header="Add to album" ItemsSource="{Binding Albums.Rows}" ItemContainerTheme="{StaticResource AddToAlbumItem}"/>
-       <MenuItem Header="New album from selection…" Command="{Binding Albums.CreateFromSelectionCommand}"/>
-       <MenuItem Header="Remove from album" Command="{Binding Albums.RemoveSelectedCommand}" IsVisible="{Binding !Albums.IsAllVideos}"/>
-       <MenuItem Header="Trim / split…" Command="{Binding TrimSelectedCommand}"/>
-       <MenuItem Header="Merge selected…" Command="{Binding MergeSelectedCommand}"/>
-       <Separator IsVisible="{Binding Shelf.HasMoveToTrash}"/>
-       <MenuItem Header="Move to Trash" Command="{Binding Shelf.MoveToTrashCommand}" IsVisible="{Binding Shelf.HasMoveToTrash}"/>
-       <MenuItem Header="Remove from library" Command="{Binding Trash.RemoveMissingCommand}" IsVisible="{Binding Trash.HasMissingSelected}"/>
-      </ContextMenu>
-     </ListBox.ContextMenu>
-     <ListBox.ItemTemplate>
-      <DataTemplate x:DataType="vm:TapeViewModel">
-       <!-- One spine per row in a centered stack: as wide as the shelf allows up to a comfortable size; the spine
-            itself keeps real VHS proportions, so its height follows. -->
-       <Grid Margin="{StaticResource ShelfTapeMargin}" MaxWidth="{StaticResource ShelfStackWidth}" HorizontalAlignment="Center">
-        <StackPanel Spacing="2">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding HasMonthHeader}" Height="22" Margin="0,8,0,0">
-         <TextBlock Classes="legend" Text="{Binding MonthHeader}" VerticalAlignment="Center"/>
-         <Border Grid.Column="1" Classes="rule" VerticalAlignment="Center"/>
-        </Grid>
-        <views:TapeView/>
-        <Button Classes="link" Content="{Binding MatchedChapterLabel}" Command="{Binding OpenAtMatchCommand}" IsVisible="{Binding HasMatchedChapter}"
-         Margin="64,0,0,0" HorizontalAlignment="Left"/>
-        </StackPanel>
-       </Grid>
-      </DataTemplate>
-     </ListBox.ItemTemplate>
-    </ListBox>
-    <!-- Pinned over the stack's month dividers, aligned with the centered stack. -->
-    <Grid MaxWidth="{StaticResource ShelfStackWidth}" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="32,8,44,0"
-     IsHitTestVisible="False" IsVisible="{Binding !Shelf.IsEmpty}">
-     <Border Classes="pill" HorizontalAlignment="Left" Margin="-6,0,0,0">
-      <TextBlock Text="{Binding Shelf.StickyMonth}"/>
-     </Border>
-    </Grid>
     <StackPanel IsVisible="{Binding Shelf.IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440" Spacing="16" Margin="24">
      <TextBlock Classes="title" Text="{Binding EmptyTitle}" TextAlignment="Center" TextWrapping="Wrap"/>
      <TextBlock Classes="meta" Text="{Binding EmptyMessage}" TextWrapping="Wrap" TextAlignment="Center"/>
@@ -279,8 +324,10 @@
 
    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="16" Margin="20,6,20,8" IsVisible="{Binding IsChromeShown}">
     <TextBlock Classes="meta" Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Status}" VerticalAlignment="Center"/>
-    <TextBlock Grid.Column="1" Classes="meta" Text="Click to play · check, ⌘/Ctrl- or Shift-click to select" IsVisible="{Binding IsShelfShown}"
-     VerticalAlignment="Center"/>
+    <Panel Grid.Column="1" IsVisible="{Binding IsShelfShown}" VerticalAlignment="Center">
+     <TextBlock Classes="meta" Text="Click to play · check, ⌘/Ctrl- or Shift-click to select" IsVisible="{Binding Settings.IsStackedShelf}"/>
+     <TextBlock Classes="meta" Text="Click to take a tape out, again to play · check, ⌘/Ctrl- or Shift-click to select" IsVisible="{Binding Settings.IsUprightShelf}"/>
+    </Panel>
     <!-- Activity: background imports and edits. The flyout is a native popup, so it also opens over a playing video. -->
     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
      <c:PlasticButton x:Name="ActivityButton" Classes="toolbar" MaxWidth="{StaticResource ActivityKeyMaxWidth}" HorizontalContentAlignment="Stretch"
@@ -335,7 +382,7 @@
   <Border Grid.ColumnSpan="2" Classes="toast" IsVisible="{Binding IsDraggingTapes}" IsHitTestVisible="False" VerticalAlignment="Top" Margin="0,10,0,0">
    <TextBlock Text="Drop on an album to add the videos"/>
   </Border>
-  <Border Grid.ColumnSpan="2" Classes="toast" IsHitTestVisible="False" VerticalAlignment="Bottom" Margin="0,0,0,44">
+  <Border Grid.ColumnSpan="2" Classes="toast" IsHitTestVisible="False" VerticalAlignment="Bottom" Margin="0,0,0,116">
    <Border.IsVisible>
     <MultiBinding Converter="{x:Static BoolConverters.And}">
      <Binding Path="HasToast"/>

@@ -12,7 +12,7 @@ public sealed class TapeViewModel : ViewModelBase
     private readonly Action<TapeViewModel, bool> _selectionToggled;
     private readonly Func<TapeViewModel, TapePreviewSession?> _createPreview;
     private VideoRecord _record;
-    private bool _isSelected;
+    private bool _isSelected, _isOffShelf;
     private VideoChapterRecord? _matchedChapter;
     private string? _monthHeader;
 
@@ -20,9 +20,10 @@ public sealed class TapeViewModel : ViewModelBase
     /// <param name="createPreview">Starts a hover preview session, or returns null when previews are unavailable.</param>
     /// <param name="open">Opens the tape, optionally at a position (a matched chapter).</param>
     /// <param name="selectRange">Selects from the selection anchor to this tape.</param>
+    /// <param name="pull">Takes the tape off the upright shelf to look at it.</param>
     public TapeViewModel(VideoRecord record, Action<TapeViewModel, bool> selectionToggled,
         Func<TapeViewModel, TapePreviewSession?> createPreview, Func<VideoRecord, TimeSpan?, Task> open, Action<TapeViewModel> selectRange,
-        bool isSelected = false)
+        Action<TapeViewModel> pull, bool isSelected = false)
     {
         _record = record; _selectionToggled = selectionToggled; _createPreview = createPreview;
         _isSelected = isSelected;
@@ -30,6 +31,7 @@ public sealed class TapeViewModel : ViewModelBase
         OpenCommand = new AsyncCommand(_ => open(_record, null), context: "Open video");
         ToggleSelectionCommand = new RelayCommand(() => IsSelected = !IsSelected);
         SelectRangeCommand = new RelayCommand(() => selectRange(this));
+        PullCommand = new RelayCommand(() => pull(this));
         OpenAtMatchCommand = new AsyncCommand(_ => open(_record, _matchedChapter?.Start), () => _matchedChapter is not null, context: "Open video");
     }
 
@@ -44,6 +46,7 @@ public sealed class TapeViewModel : ViewModelBase
     public AsyncCommand OpenAtMatchCommand { get; }
     public RelayCommand ToggleSelectionCommand { get; }
     public RelayCommand SelectRangeCommand { get; }
+    public RelayCommand PullCommand { get; }
 
     public string Label => _record.Label.Replace('\n', ' ').Replace('\r', ' ');
     public string MonthLabel => _record.RecordedAt.ToLocalTime().ToString("MMMM yyyy");
@@ -53,6 +56,12 @@ public sealed class TapeViewModel : ViewModelBase
     public bool HasProblem => _record.IsMissing || _record.State == VideoRecordState.Unreadable;
     public string? ProblemDetail => HasProblem ? _record.Error : null;
     public bool IsMissing => _record.IsMissing;
+
+    /// <summary>The recording month for the label on the upright shelf's board, short enough for one tape's width ("DEC 1999").</summary>
+    public string ShelfDate => _record.RecordedAt.ToLocalTime().ToString("MMM yyyy").ToUpper();
+
+    /// <summary>The tape is out of its slot on the upright shelf, which shows empty meanwhile.</summary>
+    public bool IsOffShelf { get => _isOffShelf; internal set => SetProperty(ref _isOffShelf, value); }
 
     /// <summary>The month divider shown above this tape: set when its month differs from the previous visible tape's.</summary>
     public string? MonthHeader { get => _monthHeader; internal set { if (SetProperty(ref _monthHeader, value)) OnPropertyChanged(nameof(HasMonthHeader)); } }
@@ -87,7 +96,7 @@ public sealed class TapeViewModel : ViewModelBase
     {
         if (ReferenceEquals(record, _record)) return;
         _record = record;
-        foreach (var name in new[] { nameof(Record), nameof(Video), nameof(Label), nameof(MonthLabel), nameof(ShellText), nameof(HasProblem),
+        foreach (var name in new[] { nameof(Record), nameof(Video), nameof(Label), nameof(MonthLabel), nameof(ShelfDate), nameof(ShellText), nameof(HasProblem),
                      nameof(ProblemDetail), nameof(IsMissing) })
             OnPropertyChanged(name);
     }
