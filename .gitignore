@@ -48,6 +48,7 @@ BenchmarkDotNet.Artifacts/
 *.mkv
 *.mp4
 *.mov
+!/site/src/assets/videos/*.mp4
 *.avi
 *.m4v
 *.webm

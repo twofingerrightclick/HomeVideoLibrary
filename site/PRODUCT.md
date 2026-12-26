@@ -44,12 +44,13 @@ Longplay is not a walled cloud service or proprietary media vault. Every video i
 ## Evidence on Hand
 
 - Real desktop app screenshots in `site/src/assets/images/`:
-  - `hero-library.jpg` (full VHS shelf view with handwritten labels, month dividers, and left album/search drawer)
+  - `hero-demo-poster.jpg` (first frame of the hero recording: tapes standing on the shelf)
   - `crop-spines.jpg` (close-up of stacked VHS spines with handwritten labels)
   - `chapters-full.jpg` (video playback view with chapter list and transport controls)
   - `crop-chapters-inspector.jpg` (chapter inspector panel)
   - `crop-transport-deck.jpg` (transport deck with chaptered scrub bar and amber counter)
   - `crop-drawer.jpg` (left search and albums drawer)
+- Silent app recording `site/src/assets/videos/hero-demo.mp4` (1280×882 H.264, cropped to the app's content): shelf, scene previews, playback, chapters and moments.
 - Two published blog posts in `site/src/content/blog/`.
 - Live GitHub Releases API data from `twofingerrightclick/HomeVideoLibrary`.
 - Existing site fonts in `site/src/assets/fonts/` (available if chosen, not mandatory for the redesign).
