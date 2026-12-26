@@ -25,17 +25,20 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # The platform and media tools the app ships with: Ubuntu's older FFmpeg and MKVToolNix behave differently.
+    runs-on: macos-15
+    env:
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ENV_HINTS: '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install native media and font dependencies
+      - name: Install native media dependencies (FFmpeg, MKVToolNix)
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg mkvtoolnix libfontconfig1
+          brew install ffmpeg mkvtoolnix
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4

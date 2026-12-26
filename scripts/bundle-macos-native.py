@@ -25,6 +25,8 @@ MACH_MAGIC = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\
 MINIMUM = (15, 0, 0)
 REPO = Path(__file__).resolve().parent.parent
 MAX_WORKERS = os.cpu_count() or 4
+# An ad-hoc signature carries no timestamp, so never ask Apple's server for one: codesign fails when the clocks differ.
+ADHOC_SIGN = ("--force", "--timestamp=none", "--sign", "-")
 
 
 def parallel_map(func, items):
@@ -438,15 +440,15 @@ def sign(root, exclude_subdirs=(), skip_outer_app_sign=False):
     # Signing a bundle's main executable implicitly signs the whole enclosing bundle,
     # so defer it until its nested libraries/frameworks have been signed.
     leaves = [path for path in binaries if not is_bundle_executable(path)]
-    parallel_map(lambda path: run("/usr/bin/codesign", "--force", "--sign", "-", path), leaves)
+    parallel_map(lambda path: run("/usr/bin/codesign", *ADHOC_SIGN, path), leaves)
     containers = [
         path for path in walk_paths(root, exclude_subdirs)
         if path.is_dir() and not path.is_symlink() and path.suffix in {".framework", ".app", ".xpc", ".bundle"}
     ]
     for container in sorted(containers, key=lambda path: len(path.parts), reverse=True):
-        run("/usr/bin/codesign", "--force", "--sign", "-", container)
+        run("/usr/bin/codesign", *ADHOC_SIGN, container)
     if root.suffix == ".app" and not skip_outer_app_sign:
-        run("/usr/bin/codesign", "--force", "--deep", "--sign", "-", root)
+        run("/usr/bin/codesign", *ADHOC_SIGN, "--deep", root)
     root_exe = bundle_executable(root) if (root.suffix == ".app" and skip_outer_app_sign) else None
     verify_targets = [path for path in binaries if path != root_exe]
     parallel_map(lambda path: run("/usr/bin/codesign", "--verify", "--strict", path), verify_targets)
