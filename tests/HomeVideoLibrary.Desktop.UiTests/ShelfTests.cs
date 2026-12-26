@@ -308,6 +308,8 @@ public sealed class ShelfTests : IDisposable
         for (var watch = Stopwatch.StartNew(); pullOut.Progress < 0.5 && watch.Elapsed < TimeSpan.FromSeconds(10); await Task.Delay(5))
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         var status = viewModel.Status;
+        // The headless window draws frames before a key press returns; the way back must outlast them on any machine.
+        pullOut.MotionDuration = TimeSpan.FromMinutes(1);
 
         window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         Assert.False(viewModel.Shelf.IsTapeOut);
@@ -316,6 +318,7 @@ public sealed class ShelfTests : IDisposable
 
         Assert.True(viewModel.Shelf.IsTapeOut);
         Assert.Equal(status, viewModel.Status);
+        pullOut.Reset();
     }
 
     /// <summary>The upright shelf without motion, so a tape is out or back at once.</summary>

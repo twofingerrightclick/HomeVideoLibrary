@@ -18,7 +18,7 @@ cp "$scratch/harness/PackageSmoke" "$scratch/harness/PackageSmoke.dll" "$macos/"
 # The harness uses exactly the app's runtime and dependency graph, not an installed .NET runtime.
 cp "$macos/HomeVideoLibrary.deps.json" "$macos/PackageSmoke.deps.json"
 cp "$macos/HomeVideoLibrary.runtimeconfig.json" "$macos/PackageSmoke.runtimeconfig.json"
-/usr/bin/codesign --force --timestamp=none --sign - "$macos/PackageSmoke"
+/usr/bin/codesign --force --sign - "$macos/PackageSmoke"
 mkdir -p "$scratch/home" "$scratch/work"
 cd "$scratch/work"
 /usr/bin/env -i HOME="$scratch/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
