@@ -77,7 +77,7 @@ public sealed class AlbumsAndSearchTests(ITestOutputHelper output) : IDisposable
         var album = Guid.NewGuid();
         var snapshot = Snapshot([family, trip, otherYear], (album, [family.Id]));
 
-        Assert.Equal([trip.Id, family.Id], LibrarySearch.Run(snapshot, "1998").Select(hit => hit.Video.Id));
+        Assert.Equal([family.Id, trip.Id], LibrarySearch.Run(snapshot, "1998").Select(hit => hit.Video.Id));
         Assert.Equal(family.Id, Assert.Single(LibrarySearch.Run(snapshot, "1998 tag:family")).Video.Id);
         Assert.Equal(chapter, Assert.Single(LibrarySearch.Run(snapshot, "1998 birthday")).Chapter);
         Assert.Equal(family.Id, Assert.Single(LibrarySearch.Run(snapshot, "1998", AlbumFilter.Members(album))).Video.Id);
@@ -139,7 +139,7 @@ public sealed class AlbumsAndSearchTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
-    public void AlbumFiltersAndPendingRecordsAndNewestFirstOrder()
+    public void AlbumFiltersAndPendingRecordsAndOldestFirstOrder()
     {
         var older = Record("older trip", recordedAt: new DateTimeOffset(1995, 1, 1, 0, 0, 0, TimeSpan.Zero), title: "trip");
         var newer = Record("newer trip", recordedAt: new DateTimeOffset(1999, 1, 1, 0, 0, 0, TimeSpan.Zero), title: "trip");
@@ -150,10 +150,20 @@ public sealed class AlbumsAndSearchTests(ITestOutputHelper output) : IDisposable
         var albumId = Guid.NewGuid();
         var snapshot = Snapshot([older, newer, embedded, pending], (albumId, [older.Id, embedded.Id]));
 
-        Assert.Equal([pending.Id, newer.Id, embedded.Id, older.Id], LibrarySearch.Run(snapshot, "").Select(hit => hit.Video.Id));
-        Assert.Equal([embedded.Id, older.Id], LibrarySearch.Run(snapshot, "trip", AlbumFilter.Members(albumId)).Select(hit => hit.Video.Id));
-        Assert.Equal([pending.Id, newer.Id], LibrarySearch.Run(snapshot, null, AlbumFilter.NonMembers(albumId)).Select(hit => hit.Video.Id));
+        Assert.Equal([older.Id, embedded.Id, newer.Id, pending.Id], LibrarySearch.Run(snapshot, "").Select(hit => hit.Video.Id));
+        Assert.Equal([older.Id, embedded.Id], LibrarySearch.Run(snapshot, "trip", AlbumFilter.Members(albumId)).Select(hit => hit.Video.Id));
+        Assert.Equal([newer.Id, pending.Id], LibrarySearch.Run(snapshot, null, AlbumFilter.NonMembers(albumId)).Select(hit => hit.Video.Id));
         Assert.Equal(pending.Id, Assert.Single(LibrarySearch.Run(snapshot, "holiday")).Video.Id);
+    }
+
+    [Fact]
+    public void VideosOfTheSameDateStayInTheOrderTheyWereImported()
+    {
+        var date = new DateTimeOffset(1997, 7, 3, 0, 0, 0, TimeSpan.Zero);
+        var parts = Enumerable.Range(0, 20).Select(index => Record($"part {index}", recordedAt: date)
+            with { ImportedAt = DateTimeOffset.UnixEpoch.AddSeconds(index) }).ToArray();
+
+        Assert.Equal(parts.Select(part => part.Id), Snapshot(parts).Chronological.Select(record => record.Id));
     }
 
     [Fact]

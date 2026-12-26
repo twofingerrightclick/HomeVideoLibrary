@@ -12,6 +12,7 @@ public sealed class ShelfViewModel : ViewModelBase
     private readonly Dictionary<Guid, TapeViewModel> _tapeIndex = [];
     private readonly HashSet<Guid> _selection = [];
     private readonly HashSet<Guid> _visibleIds = [];
+    private readonly HashSet<Guid> _newIds = [];
     private LibrarySnapshot _snapshot = LibrarySnapshot.Empty;
     private AlbumFilter _filter = AlbumFilter.All;
     private Guid? _anchorId;
@@ -33,16 +34,17 @@ public sealed class ShelfViewModel : ViewModelBase
         ClearCommand = new RelayCommand(() => { if (IsTapeOut) PutBack(); else if (HasSelection) ClearSelection(); else SearchText = ""; },
             () => IsTapeOut || HasSelection || SearchText.Length > 0);
         ClearSearchCommand = new RelayCommand(() => SearchText = "", () => SearchText.Length > 0);
+        DismissNewCommand = new RelayCommand(DismissNew);
     }
 
     /// <summary>Raised after the selection changes, for commands that depend on it.</summary>
     public event Action? SelectionChanged;
 
-    /// <summary>The visible tapes, in display order (newest first).</summary>
+    /// <summary>The visible tapes, in display order (oldest first).</summary>
     public PatchableCollection<TapeViewModel> Tapes { get; } = [];
 
     public bool IsEmpty => Tapes.Count == 0;
-    public string CountLabel => $"{Tapes.Count} {(Tapes.Count == 1 ? "video" : "videos")} · newest first";
+    public string CountLabel => $"{Tapes.Count} {(Tapes.Count == 1 ? "video" : "videos")} · oldest first";
 
     public string SearchText { get => _searchText; set { if (SetProperty(ref _searchText, value)) Apply(_snapshot, _filter); } }
 
@@ -53,6 +55,8 @@ public sealed class ShelfViewModel : ViewModelBase
     /// <summary>Esc: puts back the tape in hand first, then clears the selection, then the search.</summary>
     public RelayCommand ClearCommand { get; }
     public RelayCommand ClearSearchCommand { get; }
+    /// <summary>Puts away the notice about new videos, which ends their glow.</summary>
+    public RelayCommand DismissNewCommand { get; }
 
     /// <summary>Moves the selected videos to the trash. Null until a trash feature provides it; its controls hide while null.</summary>
     public ICommand? MoveToTrashCommand
@@ -103,6 +107,42 @@ public sealed class ShelfViewModel : ViewModelBase
         IsTapeOut = false;
     }
 
+    public bool HasNew => _newIds.Count > 0;
+
+    /// <summary>The notice about the videos imported since it was last dismissed. They are filed by date, so they can be anywhere
+    /// on the shelf, or hidden by the current search or album.</summary>
+    public string NewLabel
+    {
+        get
+        {
+            var hidden = _newIds.Count(id => !_visibleIds.Contains(id));
+            return $"{_newIds.Count} new {(_newIds.Count == 1 ? "video" : "videos")}" + (hidden == 0 ? "" : $" · {hidden} hidden by this view");
+        }
+    }
+
+    /// <summary>Makes just imported videos glow until <see cref="DismissNewCommand"/>. Ones no longer in the library are ignored.</summary>
+    public void MarkNew(IEnumerable<Guid> videoIds)
+    {
+        foreach (var id in videoIds.Where(_snapshot.Videos.ContainsKey))
+        {
+            _newIds.Add(id);
+            if (_tapeIndex.TryGetValue(id, out var tape)) tape.IsNew = true;
+        }
+        NotifyNew();
+    }
+
+    private void DismissNew()
+    {
+        foreach (var id in _newIds) if (_tapeIndex.TryGetValue(id, out var tape)) tape.IsNew = false;
+        _newIds.Clear();
+        NotifyNew();
+    }
+
+    private void NotifyNew()
+    {
+        OnPropertyChanged(nameof(HasNew)); OnPropertyChanged(nameof(NewLabel));
+    }
+
     public int SelectedCount => _selection.Count;
     public bool HasSelection => _selection.Count > 0;
     public bool IsSingleSelection => _selection.Count == 1;
@@ -114,7 +154,7 @@ public sealed class ShelfViewModel : ViewModelBase
     /// <summary>The selected videos this view shows; builds a new array, so call it when acting rather than to enable.</summary>
     public Guid[] VisibleSelectedIds() => _selection.Where(_visibleIds.Contains).ToArray();
 
-    /// <summary>Every selected video, newest first, including ones the current search or album hides.</summary>
+    /// <summary>Every selected video, oldest first, including ones the current search or album hides.</summary>
     public IReadOnlyList<VideoRecord> SelectedRecords => _snapshot.Chronological.Where(record => _selection.Contains(record.Id)).ToArray();
 
     public string SelectionLabel => _hiddenSelected == 0 ? $"{_selection.Count} selected" : $"{_selection.Count} selected · {_hiddenSelected} hidden by this view";
@@ -140,12 +180,13 @@ public sealed class ShelfViewModel : ViewModelBase
         foreach (var hit in hits)
         {
             if (!_tapeIndex.TryGetValue(hit.Video.Id, out var tape))
-                _tapeIndex[hit.Video.Id] = tape = new TapeViewModel(hit.Video, SetSelection, _createPreview, _open, SelectRange, Pull, _selection.Contains(hit.Video.Id));
+                _tapeIndex[hit.Video.Id] = tape = new TapeViewModel(hit.Video, SetSelection, _createPreview, _open, SelectRange, Pull, _selection.Contains(hit.Video.Id)) { IsNew = _newIds.Contains(hit.Video.Id) };
             tape.MatchedChapter = hit.Chapter;
             desired.Add(tape);
         }
         foreach (var id in _tapeIndex.Keys.Where(id => !snapshot.Videos.ContainsKey(id)).ToArray()) _tapeIndex.Remove(id);
         _selection.RemoveWhere(id => !snapshot.Videos.ContainsKey(id));
+        _newIds.RemoveWhere(id => !snapshot.Videos.ContainsKey(id));
         foreach (var (id, tape) in _tapeIndex) if (snapshot.Find(id) is { } record) tape.Update(record);
         Tapes.Patch(desired);
 
@@ -162,6 +203,7 @@ public sealed class ShelfViewModel : ViewModelBase
         OnPropertyChanged(nameof(StickyMonth)); OnPropertyChanged(nameof(IsEmpty)); OnPropertyChanged(nameof(CountLabel));
         SelectAllCommand.RaiseCanExecuteChanged(); ClearCommand.RaiseCanExecuteChanged(); ClearSearchCommand.RaiseCanExecuteChanged();
         RecountHidden();
+        NotifyNew();
     }
 
     /// <summary>Selects every visible tape between the anchor (the last toggled tape) and <paramref name="tape"/>.</summary>

@@ -27,8 +27,8 @@ public class LabelFittingTests
         return new TextMeasure(lines.Count, lines.Max() * size / 2, lines.Count * size * 1.25);
     };
 
-    private static LabelFit Fit(string text, double slotHeight, double minSize = 20) =>
-        LabelFitting.Fit(SlotWidth, slotHeight, maxSize: 27, minSize, step: 1, Mono(text));
+    private static LabelFit Fit(string text, double slotHeight, double minSize = 20, double minWrapped = 14) =>
+        LabelFitting.Fit(SlotWidth, slotHeight, maxSize: 27, minSize, minWrapped, step: 1, Mono(text));
 
     [Fact]
     public void A_short_title_keeps_the_design_size_on_one_line()
@@ -52,20 +52,26 @@ public class LabelFittingTests
     }
 
     [Fact]
-    public void A_title_too_long_for_two_lines_sits_at_the_floor_on_two_trimmed_lines()
+    public void A_title_too_long_for_two_lines_wraps_to_three()
     {
-        var fit = Fit(string.Join(' ', Enumerable.Repeat("summer camp", 12)), slotHeight: 60);
-
-        Assert.Equal(new LabelFit(20, 2), fit);
+        // 71 characters: three lines are 3.75 em tall, so 22 is the largest size whose three lines fit 84.
+        Assert.Equal(new LabelFit(22, 3), Fit(string.Join(' ', Enumerable.Repeat("summer camp", 6)), slotHeight: 84));
     }
 
     [Fact]
-    public void A_slot_too_short_for_two_lines_at_the_floor_trims_to_one()
+    public void A_wrapped_title_shrinks_below_the_one_line_floor_to_fit_a_short_slot()
     {
-        // Two lines at 20 are 50 tall.
-        var fit = Fit(string.Join(' ', Enumerable.Repeat("summer camp", 12)), slotHeight: 42);
+        // Two lines at 20 would be 50 tall; at 16 they are 40.
+        Assert.Equal(new LabelFit(16, 2), Fit("Grandpa's seventieth birthday at the la", slotHeight: 42));
+    }
 
-        Assert.Equal(new LabelFit(20, 1), fit);
+    [Theory]
+    [InlineData(60, 3)]
+    [InlineData(42, 2)]
+    [InlineData(10, 1)]
+    public void A_title_too_long_at_any_size_is_trimmed_on_the_lines_that_fit(double slotHeight, int lines)
+    {
+        Assert.Equal(new LabelFit(14, lines), Fit(string.Join(' ', Enumerable.Repeat("summer camp", 40)), slotHeight));
     }
 
     [Fact]

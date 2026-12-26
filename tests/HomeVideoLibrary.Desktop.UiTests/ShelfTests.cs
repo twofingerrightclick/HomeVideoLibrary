@@ -182,6 +182,48 @@ public sealed class ShelfTests : IDisposable
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void New_tapes_glow_until_the_notice_is_dismissed_and_nothing_moves(bool upright)
+    {
+        var (window, viewModel, list) = upright ? ShowUpright(40) : Show(40);
+        var place = list.TranslatePoint(default, window);
+        var scroll = list.FindDescendantOfType<ScrollViewer>()!;
+
+        viewModel.Shelf.MarkNew([viewModel.Shelf.Tapes[1].Id, viewModel.Shelf.Tapes[30].Id]);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(Glows(1));
+        Assert.False(Glows(0));
+        Assert.Equal(default, scroll.Offset);
+        Assert.Equal(place, list.TranslatePoint(default, window));
+        if (upright)
+        {
+            viewModel.Shelf.Tapes[1].PullCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.FindControl<VhsPullOut>("PullOut")!.FindDescendantOfType<VhsSpine>()!.IsNew);
+            viewModel.Shelf.PutBackCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        list.ContainerFromIndex(2)!.Focus(NavigationMethod.Pointer);
+        var dismiss = window.FindControl<Border>("NewVideos")!.FindDescendantOfType<PlasticButton>()!;
+        Click(window, dismiss.TranslatePoint(new Rect(dismiss.Bounds.Size).Center, window)!.Value);
+
+        Assert.False(Glows(1));
+        Assert.False(viewModel.Shelf.HasNew);
+        Assert.Equal(place, list.TranslatePoint(default, window));
+        Assert.Equal(default, scroll.Offset);
+
+        // The arrows go on from the tape that had focus.
+        window.KeyPressQwerty(upright ? PhysicalKey.ArrowRight : PhysicalKey.ArrowDown, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(viewModel.Shelf.Tapes[3], (window.FocusManager!.GetFocusedElement() as Control)?.DataContext);
+
+        bool Glows(int index) => list.ContainerFromIndex(index)!.FindDescendantOfType<VhsSpine>()!.IsNew;
+    }
+
     [AvaloniaFact]
     public void Enter_takes_an_upright_tape_out_and_Escape_returns_it_and_the_focus()
     {
@@ -349,7 +391,7 @@ public sealed class ShelfTests : IDisposable
         {
             var id = Guid.NewGuid();
             return new VideoRecord(id, LibraryPaths.VideoRelativePath(id), $"tape {index}", TimeSpan.FromMinutes(5 + index % 90),
-                DateTimeOffset.UtcNow, start.AddDays(-index)) { Stamp = new FileStamp(1, 1) };
+                DateTimeOffset.UtcNow, start.AddDays(index)) { Stamp = new FileStamp(1, 1) };
         }).ToArray();
         return new LibrarySnapshot(records.ToImmutableDictionary(record => record.Id), [],
             ImmutableDictionary<Guid, ImmutableHashSet<Guid>>.Empty, TagIndex.Build(records));
@@ -365,6 +407,7 @@ internal sealed class NoInteraction : IInteraction
     /// <summary>Declines every confirmation.</summary>
     public Task<bool> ConfirmAsync(Confirmation confirmation) => Task.FromResult(false);
     public Task<PickedFiles> PickVideosAsync() => Task.FromResult(PickedFiles.None);
+    public Task<ExistingLibraryChoice> AskExistingLibraryAsync(string library, bool canCreateAnother) => Task.FromResult(ExistingLibraryChoice.Cancel);
     public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(null);
     public Task ShowSettingsAsync(SettingsViewModel settings) => Task.CompletedTask;
 }

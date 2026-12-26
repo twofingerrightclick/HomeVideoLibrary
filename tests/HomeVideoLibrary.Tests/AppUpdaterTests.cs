@@ -362,7 +362,7 @@ public sealed class AppUpdaterTests
             new NoOpInteraction(),
             () => null,
             () => true,
-            _ => Task.CompletedTask,
+            (_, _) => Task.FromResult<string?>(null),
             () => true,
             () => true,
             _ => { },
@@ -436,6 +436,7 @@ public sealed class AppUpdaterTests
         public Task ShowErrorAsync(string title, string message) => Task.CompletedTask;
         public Task<bool> ConfirmAsync(Confirmation confirmation) => Task.FromResult(false);
         public Task<PickedFiles> PickVideosAsync() => Task.FromResult(PickedFiles.None);
+        public Task<ExistingLibraryChoice> AskExistingLibraryAsync(string library, bool canCreateAnother) => Task.FromResult(ExistingLibraryChoice.Cancel);
         public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(null);
         public Task ShowSettingsAsync(SettingsViewModel settings) => Task.CompletedTask;
     }

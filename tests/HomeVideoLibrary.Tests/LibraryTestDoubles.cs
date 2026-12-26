@@ -159,11 +159,23 @@ internal sealed class FakeInteraction : HomeVideoLibrary.Desktop.ViewModels.IInt
 
     /// <summary>Answers from <see cref="ConfirmAnswers"/>, declining when it runs out, so nothing is ever destroyed by default.</summary>
     public Queue<bool> ConfirmAnswers { get; } = new();
+    /// <summary>Runs while a confirmation is open.</summary>
+    public Action? OnConfirm { get; set; }
     public List<HomeVideoLibrary.Desktop.ViewModels.Confirmation> Confirmations { get; } = [];
     public Task<bool> ConfirmAsync(HomeVideoLibrary.Desktop.ViewModels.Confirmation confirmation)
     {
         Confirmations.Add(confirmation);
+        OnConfirm?.Invoke();
         return Task.FromResult(ConfirmAnswers.TryDequeue(out var answer) && answer);
+    }
+
+    /// <summary>The answer to a found library, and each question asked.</summary>
+    public HomeVideoLibrary.Desktop.ViewModels.ExistingLibraryChoice ExistingChoice { get; set; } = HomeVideoLibrary.Desktop.ViewModels.ExistingLibraryChoice.Cancel;
+    public List<(string Library, bool CanCreateAnother)> ExistingAsked { get; } = [];
+    public Task<HomeVideoLibrary.Desktop.ViewModels.ExistingLibraryChoice> AskExistingLibraryAsync(string library, bool canCreateAnother)
+    {
+        ExistingAsked.Add((library, canCreateAnother));
+        return Task.FromResult(ExistingChoice);
     }
 
     public HomeVideoLibrary.Desktop.ViewModels.PickedFiles Picked { get; set; } = HomeVideoLibrary.Desktop.ViewModels.PickedFiles.None;

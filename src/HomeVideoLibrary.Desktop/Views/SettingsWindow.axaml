@@ -9,7 +9,11 @@
   <StackPanel Spacing="18">
    <StackPanel Spacing="8">
     <c:SectionHeader Title="LIBRARY FOLDER">
-     <c:PlasticButton Classes="toolbar" Content="CHOOSE…" Command="{Binding ChooseFolderCommand}"/>
+     <StackPanel Orientation="Horizontal" Spacing="10">
+      <c:PlasticButton Classes="toolbar" Content="OPEN…" Command="{Binding ChooseFolderCommand}" ToolTip.Tip="Switch to an existing library folder"/>
+      <c:PlasticButton Classes="toolbar" Content="CREATE NEW…" Command="{Binding CreateLibraryCommand}"
+       ToolTip.Tip="Choose where to put a new HomeVideoLibrary folder; this library stays as it is"/>
+     </StackPanel>
     </c:SectionHeader>
     <SelectableTextBlock Classes="meta" Text="{Binding LibraryRoot}" TextWrapping="Wrap"/>
    </StackPanel>

@@ -12,7 +12,7 @@ public sealed class TapeViewModel : ViewModelBase
     private readonly Action<TapeViewModel, bool> _selectionToggled;
     private readonly Func<TapeViewModel, TapePreviewSession?> _createPreview;
     private VideoRecord _record;
-    private bool _isSelected, _isOffShelf;
+    private bool _isSelected, _isOffShelf, _isNew;
     private VideoChapterRecord? _matchedChapter;
     private string? _monthHeader;
 
@@ -62,6 +62,9 @@ public sealed class TapeViewModel : ViewModelBase
 
     /// <summary>The tape is out of its slot on the upright shelf, which shows empty meanwhile.</summary>
     public bool IsOffShelf { get => _isOffShelf; internal set => SetProperty(ref _isOffShelf, value); }
+
+    /// <summary>Imported since the user last dismissed the notice about new videos; the tape glows blue.</summary>
+    public bool IsNew { get => _isNew; internal set => SetProperty(ref _isNew, value); }
 
     /// <summary>The month divider shown above this tape: set when its month differs from the previous visible tape's.</summary>
     public string? MonthHeader { get => _monthHeader; internal set { if (SetProperty(ref _monthHeader, value)) OnPropertyChanged(nameof(HasMonthHeader)); } }

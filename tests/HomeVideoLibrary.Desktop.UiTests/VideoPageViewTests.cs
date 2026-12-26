@@ -98,13 +98,12 @@ public sealed class VideoPageViewTests
         if (moment)
         {
             Assert.Null(page.Details.Chapters.ExpandedChapter);
-            Assert.Same(Row(host, 0), window.FocusManager!.GetFocusedElement());
         }
         else
         {
             Assert.Same(row, page.Details.Chapters.ExpandedChapter);
-            Assert.Same(title, window.FocusManager!.GetFocusedElement());
         }
+        Assert.Same(PageView(host), window.FocusManager!.GetFocusedElement());
     }
 
     [AvaloniaFact]
@@ -249,7 +248,7 @@ public sealed class VideoPageViewTests
         Dispatcher.UIThread.RunJobs();
         Assert.Null(chapters.ExpandedChapter);
         Assert.Empty(host.GetVisualDescendants().OfType<ChapterDetailsView>());
-        Assert.Same(Row(host, 1), window.FocusManager!.GetFocusedElement());
+        Assert.Same(PageView(host), window.FocusManager!.GetFocusedElement());
     }
 
     [AvaloniaTheory]
@@ -508,6 +507,334 @@ public sealed class VideoPageViewTests
 
         Assert.Equal(TimeSpan.FromSeconds(5), page.Player.Position);
         Assert.Equal([Key.Right, Key.Q], windowKeys);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(PhysicalKey.M, "Enter")]
+    [InlineData(PhysicalKey.M, "Escape")]
+    [InlineData(PhysicalKey.M, "SET TIME")]
+    [InlineData(PhysicalKey.M, "SAVE")]
+    [InlineData(PhysicalKey.M, "video")]
+    [InlineData(PhysicalKey.C, "Enter")]
+    [InlineData(PhysicalKey.C, "Escape")]
+    [InlineData(PhysicalKey.C, "SET START TIME")]
+    [InlineData(PhysicalKey.C, "video")]
+    public void Space_plays_or_pauses_after_an_annotation_is_typed_and_finished(PhysicalKey add, string finish)
+    {
+        var (window, host) = Window();
+        var page = Page();
+        Show(host, page);
+        Press(window, add);
+        window.KeyTextInput("Family trip");
+
+        if (finish == "Enter") Press(window, PhysicalKey.Enter);
+        else if (finish == "Escape") Press(window, PhysicalKey.Escape);
+        else if (finish == "video") Click(Assert.Single(window.OwnedWindows.OfType<VideoOverlayWindow>()), new Point(100, 100));
+        else
+        {
+            var button = host.GetVisualDescendants().OfType<PlasticButton>().First(key => key.IsEffectivelyVisible && Equals(key.Content, finish));
+            Click(window, button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value);
+        }
+        var expanded = page.Details.Chapters.ExpandedChapter;
+        var playing = page.Player.IsPlaying;
+        Press(window, PhysicalKey.Space);
+
+        Assert.Equal(!playing, page.Player.IsPlaying);
+        Assert.Equal("Family trip", page.Details.Chapters.Chapters.Single().TitleText);
+        Assert.Same(expanded, page.Details.Chapters.ExpandedChapter);
+        Assert.Empty(Outlined(window));
+    }
+
+    /// <summary>"macOS": the click makes the overlay the key window first, so the page's window loses focus and the overlay is
+    /// activated before the press arrives. Elsewhere the activation can follow the click, or not happen.</summary>
+    [AvaloniaTheory]
+    [InlineData(PhysicalKey.M, "typing", false, "macOS")]
+    [InlineData(PhysicalKey.M, "Enter", false, "macOS")]
+    [InlineData(PhysicalKey.M, "Enter", true, "macOS")]
+    [InlineData(PhysicalKey.C, "typing", true, "after the click")]
+    [InlineData(PhysicalKey.C, "Enter", false, "never")]
+    [InlineData(PhysicalKey.C, "description", false, "macOS")]
+    public void Clicking_the_video_after_annotating_gives_the_keys_back_to_the_player(PhysicalKey add, string finish, bool fullscreen, string activated)
+    {
+        var (window, host) = Window();
+        var page = Page();
+        Show(host, page);
+        page.Player.Seek(TimeSpan.FromSeconds(20));
+        Press(window, add);
+        window.KeyTextInput("Family trip");
+        if (finish == "Enter") Press(window, PhysicalKey.Enter);
+        if (finish == "description")
+            host.GetVisualDescendants().OfType<TextBox>().Last(box => box.IsEffectivelyVisible && box.Name != "TitleField").Focus(NavigationMethod.Pointer);
+        if (fullscreen) page.Fullscreen.ToggleCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var overlay = Assert.Single(window.OwnedWindows.OfType<VideoOverlayWindow>());
+        var title = page.Details.Chapters.Chapters.Single().TitleText;
+
+        // Twice: the second click finds the overlay with focus of its own to restore.
+        for (var click = 0; click < 2; click++)
+        {
+            if (activated == "macOS")
+            {
+                LoseFocus(window);
+                Activate(overlay);
+            }
+            Click(overlay, new Point(100, 100));
+            if (activated == "after the click") Activate(overlay);
+
+            foreach (var surface in new Window[] { overlay, window })
+            {
+                var playing = page.Player.IsPlaying;
+                Press(surface, PhysicalKey.Space);
+                Assert.Equal(!playing, page.Player.IsPlaying);
+                var position = page.Player.Position;
+                Press(surface, PhysicalKey.ArrowRight);
+                Assert.Equal(position + TimeSpan.FromSeconds(5), page.Player.Position);
+                Press(surface, PhysicalKey.ArrowLeft);
+                Assert.Equal(position, page.Player.Position);
+            }
+            Activate(window);
+        }
+
+        Assert.Equal(title, page.Details.Chapters.Chapters.Single().TitleText);
+        Assert.Empty(Outlined(window));
+        Assert.Empty(Outlined(overlay));
+    }
+
+    // What the platform reports when a window stops being the key window; the headless one never does.
+    private static void LoseFocus(Window window)
+    {
+        var platform = typeof(TopLevel).GetProperty("PlatformImpl")!.GetValue(window)!;
+        var lostFocus = platform.GetType().GetInterfaces().Select(type => type.GetProperty("LostFocus")).First(property => property is not null)!;
+        ((Action?)lostFocus.GetValue(platform))!.Invoke();
+        Assert.Null(window.FocusManager!.GetFocusedElement());
+    }
+
+    private static void Activate(Window window)
+    {
+        window.Activate();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Space_after_clicking_a_button_only_plays_or_pauses_and_never_presses_it_again(bool fullscreen)
+    {
+        var (window, host) = Window();
+        var page = Page();
+        Show(host, page);
+        if (fullscreen) page.Fullscreen.ToggleCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Window surface = fullscreen ? Assert.Single(window.OwnedWindows.OfType<VideoOverlayWindow>()) : window;
+        var deck = surface.GetVisualDescendants().OfType<TransportDeck>().Single(control => control.IsEffectivelyVisible);
+        var buttons = deck.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible && button.IsEffectivelyEnabled
+            && button.Flyout is null && button.Command != page.Fullscreen.ToggleCommand
+            && button.Command != page.AddChapterCommand && button.Command != page.AddMomentCommand).ToArray();
+        Assert.Contains(buttons, button => button.Command == page.Player.PlayPauseCommand);
+
+        foreach (var button in buttons)
+        {
+            Click(surface, button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), surface)!.Value);
+            var clicks = 0;
+            button.Click += (_, _) => clicks++;
+            // Twice, quickly: the second press must not count as key repeat of a release that never arrived.
+            for (var press = 0; press < 2; press++)
+            {
+                var playing = page.Player.IsPlaying;
+                Press(surface, PhysicalKey.Space);
+                Assert.Equal(!playing, page.Player.IsPlaying);
+            }
+            Assert.Equal(0, clicks);
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_dialog_opened_from_a_menu_keeps_the_keys()
+    {
+        var (window, host) = Window();
+        Show(host, Page());
+        var more = host.GetVisualDescendants().OfType<Button>().First(button => button.Flyout is MenuFlyout && button.IsEffectivelyVisible);
+        var confirm = new Button { Content = "OK" };
+        var dialog = new Window { Content = confirm, Width = 200, Height = 100 };
+        dialog.Opened += (_, _) => confirm.Focus();
+        var item = new MenuItem { Header = "Ask" };
+        item.Click += (_, _) => _ = dialog.ShowDialog(window);
+        ((MenuFlyout)more.Flyout!).Items.Add(item);
+        Click(window, more.TranslatePoint(new Rect(more.Bounds.Size).Center, window)!.Value);
+        item.Focus();
+
+        Press(window, PhysicalKey.Enter);
+
+        Assert.True(dialog.IsVisible);
+        Assert.False(more.Flyout.IsOpen);
+        Assert.Same(confirm, dialog.FocusManager!.GetFocusedElement());
+    }
+
+    [AvaloniaFact]
+    public void An_open_menu_keeps_the_keys_until_it_closes()
+    {
+        var (window, host) = Window();
+        var page = Page();
+        Show(host, page);
+        page.Player.Seek(TimeSpan.FromSeconds(20));
+        var buttons = host.GetVisualDescendants().OfType<Button>().Where(button => button.Flyout is not null && button.IsEffectivelyVisible && button.IsEffectivelyEnabled).ToArray();
+        Assert.True(buttons.Length >= 2);
+
+        foreach (var button in buttons)
+        {
+            var volume = page.Player.Volume;
+            Click(window, button.TranslatePoint(new Rect(button.Bounds.Size).Center, window)!.Value);
+            Assert.True(button.Flyout!.IsOpen);
+            Assert.NotSame(PageView(host), window.FocusManager!.GetFocusedElement());
+
+            Press(window, PhysicalKey.ArrowDown);
+            Assert.Equal(volume, page.Player.Volume);
+            Press(window, PhysicalKey.Escape);
+            Assert.False(button.Flyout.IsOpen);
+
+            var position = page.Player.Position;
+            Press(window, PhysicalKey.ArrowRight);
+            Assert.Equal(position + TimeSpan.FromSeconds(5), page.Player.Position);
+            var playing = page.Player.IsPlaying;
+            Press(window, PhysicalKey.Space);
+            Assert.Equal(!playing, page.Player.IsPlaying);
+            Assert.False(button.Flyout.IsOpen);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Releasing_Space_after_SET_TIME_does_not_move_the_moment_again()
+    {
+        var (window, host) = Window();
+        var page = Page();
+        Show(host, page);
+        Press(window, PhysicalKey.M);
+        page.Player.Seek(TimeSpan.FromSeconds(20));
+        var button = host.GetVisualDescendants().OfType<PlasticButton>().First(key => key.IsEffectivelyVisible && Equals(key.Content, "SET TIME"));
+        Click(window, button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value);
+
+        window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        page.Player.Seek(TimeSpan.FromSeconds(25));
+        window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(TimeSpan.FromSeconds(20), page.Details.Chapters.Chapters.Single().Start);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Enter", PhysicalKey.ArrowRight, 5)]
+    [InlineData("Enter SAVE", PhysicalKey.ArrowRight, 5)]
+    [InlineData("Enter SAVE", PhysicalKey.ArrowLeft, -5)]
+    [InlineData("SAVE", PhysicalKey.ArrowRight, 5)]
+    [InlineData("Enter Command+S", PhysicalKey.ArrowRight, 5)]
+    public void The_first_arrow_key_after_saving_an_annotation_seeks(string finish, PhysicalKey arrow, int seconds)
+    {
+        var (window, host) = Window();
+        var page = Page();
+        Show(host, page);
+        page.Player.Seek(TimeSpan.FromSeconds(20));
+        Press(window, PhysicalKey.M);
+        window.KeyTextInput("Family trip");
+        if (finish.StartsWith("Enter")) Press(window, PhysicalKey.Enter);
+        if (finish.EndsWith("Command+S")) Press(window, PhysicalKey.S, Command(window));
+        if (finish.EndsWith("SAVE"))
+        {
+            var save = host.GetVisualDescendants().OfType<PlasticButton>().First(key => Equals(key.Content, "SAVE"));
+            Click(window, save.TranslatePoint(new Point(save.Bounds.Width / 2, save.Bounds.Height / 2), window)!.Value);
+        }
+
+        Press(window, arrow);
+
+        Assert.Equal(TimeSpan.FromSeconds(20 + seconds), page.Player.Position);
+        Assert.Empty(Outlined(window));
+    }
+
+    [AvaloniaFact]
+    public void In_fullscreen_the_first_arrow_key_after_the_controls_hide_seeks()
+    {
+        var (window, host) = Window();
+        var page = Page();
+        Show(host, page);
+        page.Fullscreen.ToggleCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        var overlay = Assert.Single(window.OwnedWindows.OfType<VideoOverlayWindow>());
+        page.Player.Seek(TimeSpan.FromSeconds(20));
+        var play = overlay.GetVisualDescendants().OfType<Button>().First(button => button.IsEffectivelyVisible && button.Command == page.Player.PlayPauseCommand);
+        Click(overlay, play.TranslatePoint(new Rect(play.Bounds.Size).Center, overlay)!.Value);
+        overlay.FindControl<Border>("FullscreenControls")!.IsVisible = false;
+        Dispatcher.UIThread.RunJobs();
+
+        Press(overlay, PhysicalKey.ArrowRight);
+
+        Assert.Equal(TimeSpan.FromSeconds(25), page.Player.Position);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(PhysicalKey.M)]
+    [InlineData(PhysicalKey.C)]
+    public void Backspace_after_finishing_a_title_does_not_delete_but_does_on_a_focused_row(PhysicalKey add)
+    {
+        var (window, host) = Window();
+        var page = Page();
+        Show(host, page);
+        Press(window, add);
+        window.KeyTextInput("Family trip");
+        Press(window, PhysicalKey.Enter);
+
+        Press(window, PhysicalKey.Backspace);
+        Assert.Single(page.Details.Chapters.Chapters);
+
+        Row(host, 0).Focus(NavigationMethod.Tab);
+        Press(window, PhysicalKey.Backspace);
+        Assert.Empty(page.Details.Chapters.Chapters);
+    }
+
+    [AvaloniaFact]
+    public void Tabbing_through_the_page_comes_around_and_never_outlines_the_whole_page()
+    {
+        var (window, host) = Window();
+        Show(host, Page());
+        Press(window, PhysicalKey.M);
+        var visited = new HashSet<IInputElement?>();
+
+        for (var press = 0; press < 60; press++)
+        {
+            Press(window, PhysicalKey.Tab);
+            visited.Add(window.FocusManager!.GetFocusedElement());
+            Assert.DoesNotContain(PageView(host), Outlined(window));
+        }
+
+        Assert.Contains(PageView(host), visited);
+    }
+
+    [AvaloniaFact]
+    public void Space_still_presses_a_button_reached_with_the_keyboard()
+    {
+        var (window, host) = Window();
+        var page = Page();
+        Show(host, page);
+        var library = host.GetVisualDescendants().OfType<PlasticButton>().First(key => Equals(key.Content, "LIBRARY"));
+        var pressed = false;
+        library.Click += (_, _) => pressed = true;
+        library.Focus(NavigationMethod.Tab);
+        var playing = page.Player.IsPlaying;
+
+        Press(window, PhysicalKey.Space);
+
+        Assert.True(pressed);
+        Assert.Equal(playing, page.Player.IsPlaying);
+    }
+
+    /// <summary>The controls that show a default focus ring.</summary>
+    private static IEnumerable<Visual?> Outlined(Window window) => window.GetVisualDescendants().OfType<AdornerLayer>()
+        .SelectMany(layer => layer.Children).Where(child => child.IsVisible).Select(AdornerLayer.GetAdornedElement);
+
+    private static void Click(Window window, Point point)
+    {
+        window.MouseMove(point);
+        window.MouseDown(point, MouseButton.Left);
+        window.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
     }
 
     [AvaloniaFact]

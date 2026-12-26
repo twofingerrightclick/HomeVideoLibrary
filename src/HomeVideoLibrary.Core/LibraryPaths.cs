@@ -6,9 +6,10 @@ public sealed class LibraryPaths
     public LibraryPaths(string rootDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
-        RootDirectory = Path.GetFullPath(rootDirectory);
+        RootDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootDirectory));
     }
 
+    /// <summary>The full path without a trailing separator, which native folder pickers may add.</summary>
     public string RootDirectory { get; }
     public string DatabasePath => Path.Combine(RootDirectory, "library.sqlite3");
     public string VideosDirectory => Path.Combine(RootDirectory, "Videos");

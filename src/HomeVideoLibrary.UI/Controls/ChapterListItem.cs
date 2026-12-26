@@ -80,7 +80,7 @@ public class ChapterListItem : ContentControl
     public static readonly StyledProperty<IDataTemplate?> ExpandedContentTemplateProperty =
         AvaloniaProperty.Register<ChapterListItem, IDataTemplate?>(nameof(ExpandedContentTemplate));
 
-    /// <summary>Executed by a click on the row outside the start time, or Enter or Space on it; the host decides what
+    /// <summary>Executed by a click on the row outside the start time, or Enter on it; the host decides what
     /// activating a row does (the video page expands it).</summary>
     public static readonly StyledProperty<ICommand?> ActivateCommandProperty =
         AvaloniaProperty.Register<ChapterListItem, ICommand?>(nameof(ActivateCommand));
@@ -290,7 +290,8 @@ public class ChapterListItem : ContentControl
             if (EditCommand is { } edit) Execute(edit, null);
             else SetCurrentValue(IsEditingProperty, true);
         }
-        else if (e.Key is Key.Enter or Key.Space)
+        // Space is left to the host, where it plays the video.
+        else if (e.Key == Key.Enter)
         {
             e.Handled = true;
             Execute(ActivateCommand, null);

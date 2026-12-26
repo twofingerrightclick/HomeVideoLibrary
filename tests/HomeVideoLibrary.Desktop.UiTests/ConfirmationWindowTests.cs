@@ -47,6 +47,44 @@ public sealed class ConfirmationWindowTests
         Assert.True(answer.Result);
     }
 
+    [AvaloniaFact]
+    public void AQuestionAskedFromADialogBelongsToThatDialog()
+    {
+        var main = new Window();
+        main.Show();
+        var settings = new Window();
+        _ = settings.ShowDialog(main);
+        var interaction = new WindowInteraction(() => main);
+
+        // The second question must not attach to the first one's closed window.
+        for (var round = 0; round < 2; round++)
+        {
+            var answer = interaction.ConfirmAsync(Question);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Single(settings.OwnedWindows).Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(answer.Result);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFoundLibraryCanBeOpenedAndCreatingAnotherIsOfferedOnlyWhenAllowed(bool canCreateAnother)
+    {
+        var owner = new Window();
+        owner.Show();
+        var answer = new WindowInteraction(() => owner).AskExistingLibraryAsync("/Movies/HomeVideoLibrary", canCreateAnother);
+        Dispatcher.UIThread.RunJobs();
+        var prompt = Assert.Single(owner.OwnedWindows);
+        var keys = prompt.GetVisualDescendants().OfType<Button>().ToArray();
+
+        Assert.Equal(canCreateAnother, keys.Any(key => Equals(key.Content, "CREATE ANOTHER")));
+        keys.Single(key => Equals(key.Content, canCreateAnother ? "CREATE ANOTHER" : "OPEN IT")).Command!.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(canCreateAnother ? ExistingLibraryChoice.CreateAnother : ExistingLibraryChoice.Open, answer.Result);
+    }
+
     private static (Task<bool> Answer, Window Prompt) Ask()
     {
         var owner = new Window();

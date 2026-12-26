@@ -17,7 +17,7 @@ public sealed class BackfillTests : IDisposable
     {
         var catalog = await CreateCatalogAsync(Path.Combine(_root, "library"));
         var videos = await AddVideosAsync(catalog, Enumerable.Range(0, count).Select(index =>
-            ($"video {index}", (DateTimeOffset?)new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(-index))));
+            ($"video {index}", (DateTimeOffset?)new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(index))));
         var model = new LibraryModel(catalog, _files);
         await model.LoadAsync();
         return (model, videos);

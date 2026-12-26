@@ -27,17 +27,19 @@ public sealed partial class ChapterDetailsView : UserControl
         if (args.Key != Key.Enter || args.Handled || DataContext is not ChapterRowViewModel row) return;
         args.Handled = true;
         row.CommitDraftTitleCommand.Execute(null);
-        if (!row.IsMoment) return;
-        this.FindAncestorOfType<ChapterListItem>()?.Focus(NavigationMethod.Tab);
-        row.CollapseCommand.Execute(null);
+        FocusPage();
+        if (row.IsMoment) row.CollapseCommand.Execute(null);
     }
 
-    // Escape collapses the row (keeping what was typed) and leaves focus on the row, which outlives this editor.
+    // Escape collapses the row, keeping what was typed.
     private void CollapseOnEscape(object? sender, KeyEventArgs args)
     {
         if (args.Key != Key.Escape || args.Handled || DataContext is not ChapterRowViewModel row) return;
         args.Handled = true;
-        this.FindAncestorOfType<ChapterListItem>()?.Focus(NavigationMethod.Tab);
+        FocusPage();
         row.CollapseCommand.Execute(null);
     }
+
+    // Done typing: the page takes the keys again, for playback.
+    private void FocusPage() => this.FindAncestorOfType<VideoPageView>()?.Focus();
 }

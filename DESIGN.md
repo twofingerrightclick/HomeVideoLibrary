@@ -60,7 +60,7 @@ the platform default; digital counters use DSEG7 Classic.
   - REMOVE FROM ALBUM (when an album is shown), MOVE TO TRASH, and REMOVE FROM LIBRARY (only for videos whose file is
     missing).
   - A clear key.
-- **Stack view:** one virtualized column with one spine per row, in a stack centered at no more than 760 px wide.
+- **Stack view:** one virtualized column with one spine per row, oldest first, in a stack centered at no more than 760 px wide.
   - A month divider precedes the first tape of each month. A paper pill pinned at the top shows the month at the
     viewport top.
   - A search that matched a chapter adds a "▸ 12:34 · title" line that opens the tape at that chapter.
@@ -68,9 +68,10 @@ the platform default; digital counters use DSEG7 Classic.
     saved library's folder when that could not be found or opened.
 - **Spine:** VhsSpine.
   - Its printed sticker art runs vertically, as on a real spine label; the handwritten label reads horizontally.
-  - A title too long for one line shrinks, down to 24 px on screen; then it wraps to two lines at the largest size
-    (24 px or more) that fits; then it ends in an ellipsis on two lines at 24 px. A spine under about 86 px tall has no
-    room for two 24 px lines, so there it trims on one line.
+  - A title too long for one line shrinks, down to 22 px on screen; then it wraps to two or three lines at the largest
+    size that fits the spine's height, down to 16 px; then it ends in an ellipsis. Three lines need a spine about
+    650 px wide, so upright tapes show at most two; there a title keeps one line a little under 22 px when two lines
+    would have to be smaller still.
   - Sticker stock, accent and brand mark are a stable pick per video.
   - The shell shows the running time, or MISSING / UNREADABLE (details in the tooltip).
   - A selection checkbox sits on the leading edge and is the only sign of selection; a ring shows keyboard focus only.
@@ -93,6 +94,10 @@ the platform default; digital counters use DSEG7 Classic.
     plays it, exactly as in the stack; a matched chapter's link sits under it. It also takes the stack's selection
     clicks, dragging and context menu. A double-click takes a tape out once; its second click does not put it back.
   - Clicking beside it, or Esc, plays the way back. Reduced motion moves it at once.
+- **New videos:** a just imported tape glows blue (a rim and a soft glow; `:new` on VhsSpine), in both views and when taken out. The
+  shelf never scrolls to it, because imports are filed by date and can land anywhere. A small floating notice at the top right
+  counts them ("3 new videos · 1 hidden by this view"); closing it ends the glow. It floats so that nothing moves under the
+  pointer. New videos add up until then, and are forgotten when the app closes or another library opens.
 - **Pointer presses never scroll** either view: the list scrolls only for the wheel, scroll bar and keyboard focus, so a
   partly visible tape stays under the pointer when it is checked or clicked.
 - **Status bar:** the status line and the Activity key. Its light is on while a job is queued or running and its text
@@ -169,6 +174,9 @@ Button sounds are off by default and toggled in Settings, which saves the choice
 
 ## Do's and Don'ts
 
+- **Do** let Space play the video once the user is done typing: Enter or Esc in a chapter's or moment's title, a click on the
+  video, and a click on any button all leave Space to playback. Only a focused text field, or a button reached with Tab,
+  takes it. The page itself never shows a focus ring.
 - **Do** keep keyboard focus visible. Every tape is reachable by keyboard.
 - **Do** use real descriptions and honest empty states.
 - **Do** put anything that must cover video in a native window.
