@@ -112,6 +112,10 @@
       <Setter Property="Padding" Value="9,0"/>
       <Setter Property="FontSize" Value="{DynamicResource Vcr.FontSize.Legend}"/>
       <Setter Property="ui:Vcr.IconSize" Value="12"/>
+      <!-- The smaller legend already sits low in this key; the half pixel above would push it off center. -->
+      <Style Selector="^ /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="RenderTransform" Value="translate(0px, 0px)"/>
+      </Style>
       <Style Selector="^ /template/ Border#PART_Well">
         <Setter Property="Padding" Value="1.5,1.5,1.5,3.5"/>
         <Setter Property="CornerRadius" Value="4"/>

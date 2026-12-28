@@ -88,7 +88,7 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
         TimeSpan plannedDuration, IReadOnlyList<EditBoundary> boundaries, CancellationToken cancellationToken = default)
     {
         var identify = await process.RunAsync(tools.MkvMerge, ["-J", path], TimeSpan.FromMinutes(5), cancellationToken);
-        if (identify.ExitCode > 1)
+        if (!identify.MkvToolNixSucceeded)
             throw new InvalidDataException("The edited video is not a readable MKV. " + MediaErrors.Summarize(identify.StandardOutput));
         var actual = MkvInfo.Parse(identify.StandardOutput).Tracks.Select(track => Key(track.Expected)).ToList();
         foreach (var track in expectedTracks.Select(Key))
@@ -217,7 +217,7 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
         log.Complete();
         if (log.Errors > 0)
             Trace.TraceWarning($"Decoding {path} found {log.Errors} damaged packet(s) or frame(s): {result.StandardError}");
-        if (result.ExitCode != 0 && (decodedMicroseconds == 0 || log.FramesDecoded == 0))
+        if (result.CrashedOnWindows || result.ExitCode != 0 && (decodedMicroseconds == 0 || log.FramesDecoded == 0))
             throw new InvalidDataException("The video could not be decoded. " + MediaErrors.Summarize(result.StandardError));
         return new DecodeReport(TimeSpan.FromTicks(decodedMicroseconds * 10), log.Errors);
     }

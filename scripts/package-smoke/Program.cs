@@ -31,7 +31,8 @@ internal static class Program
         async Task<string> ToolAsync(string executable, params string[] arguments)
         {
             var result = await process.RunAsync(executable, arguments, TimeSpan.FromSeconds(60));
-            Require(result.ExitCode == 0, executable + ": " + result.StandardError);
+            // mkvmerge writes its errors to standard output.
+            Require(result.ExitCode == 0, $"{executable} exited with {result.ExitCode}: {result.StandardError}{result.StandardOutput}");
             return result.StandardOutput;
         }
 
@@ -50,7 +51,7 @@ internal static class Program
         var probe = await ToolAsync(tools.Ffprobe, "-v", "error", "-show_entries", "format=format_name,duration", "-of", "json", path);
         Require(probe.Contains("matroska", StringComparison.Ordinal), "Imported output is not MKV.");
         // Exercise mkvmerge separately: the importer may use only ffmpeg for this source.
-        await ToolAsync(tools.MkvMerge, "--ui-language", "en_US", "-o", Path.Combine(root, "remuxed.mkv"), path);
+        await ToolAsync(tools.MkvMerge, "--ui-language", MediaTools.MkvToolNixEnglish, "-o", Path.Combine(root, "remuxed.mkv"), path);
 
         var service = new MatroskaMetadataService(catalog, tools);
         var thumbnail = await service.CaptureThumbnailAsync(video, TimeSpan.FromSeconds(0.5));

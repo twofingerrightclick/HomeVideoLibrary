@@ -441,11 +441,11 @@ public sealed partial class MatroskaMetadataService(LibraryCatalog catalog, Medi
         TimeSpan? timeout = null)
     {
         var result = await _process.RunAsync(tool, arguments, timeout ?? ToolTimeout, cancellationToken);
-        // mkvtoolnix documents exit code 1 as "completed with warnings".
-        var failed = Path.GetFileNameWithoutExtension(tool).StartsWith("mkv", StringComparison.OrdinalIgnoreCase) ? result.ExitCode >= 2 : result.ExitCode != 0;
+        var succeeded = Path.GetFileNameWithoutExtension(tool).StartsWith("mkv", StringComparison.OrdinalIgnoreCase)
+            ? result.MkvToolNixSucceeded : result.ExitCode == 0;
         if (result.ExitCode != 0)
             Trace.TraceWarning($"{Path.GetFileName(tool)} exited with {result.ExitCode}: {result.StandardError} {result.StandardOutput}");
-        if (failed)
+        if (!succeeded)
         {
             // mkvtoolnix reports errors on stdout.
             var summary = MediaErrors.Summarize(result.StandardError.Length > 0 ? result.StandardError : result.StandardOutput);

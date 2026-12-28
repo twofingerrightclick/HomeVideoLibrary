@@ -11,8 +11,9 @@ public sealed class MediaValidatorTests : IDisposable
     [Fact]
     public async Task LenientDecodePassesDamagedFootageAndCountsItsErrors()
     {
-        var path = await CreateAsync("tape.ts", ["-c:v", "mpeg2video", "-g", "12", "-c:a", "mp2", "-f", "mpegts"]);
-        ImportTests.CorruptTransportPackets(path);
+        var path = await CreateAsync("tape.ts", ["-c:v", "mpeg2video", "-threads", "1", "-g", "12", "-c:a", "mp2", "-f", "mpegts"]);
+        // Enough dropouts that some hit data a decoder checks, wherever this encoder build puts its packets.
+        ImportTests.CorruptTransportPackets(path, [.. Enumerable.Range(2, 16).Select(step => step * 0.05)]);
 
         var report = await new MediaValidator(_tools, new MediaProcess())
             .ValidateDecodedAsync(path, TimeSpan.FromSeconds(6), DecodeTolerance.ForImport(isMpegStream: true));

@@ -213,7 +213,7 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
     private async Task<EditSource> ProbeUncachedAsync(string path, CancellationToken cancellationToken)
     {
         var identify = await process.RunAsync(tools.MkvMerge, ["-J", path], ProbeTimeout, cancellationToken);
-        if (identify.ExitCode > 1)
+        if (!identify.MkvToolNixSucceeded)
             throw new InvalidDataException("The video is not a readable MKV. " + MediaErrors.Summarize(identify.StandardOutput));
         var mkv = MkvInfo.Parse(identify.StandardOutput);
         if (!mkv.Tracks.Any(track => track.Type == "video"))
