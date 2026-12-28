@@ -1,6 +1,7 @@
 using System.Globalization;
 using HomeVideoLibrary.Core;
 using HomeVideoLibrary.Infrastructure;
+using HomeVideoLibrary.Infrastructure.Editing;
 using Xunit;
 
 namespace HomeVideoLibrary.Tests;
@@ -39,6 +40,20 @@ public sealed class MediaRegressionCorpusTests : IDisposable
 
         Assert.Equal(0, full.ErrorCount);
         Assert.All(windows, errors => Assert.Equal(0, errors));
+    }
+
+    /// <summary>With an open end ("3%"), ffprobe reads uninitialized memory and now and then reports no packets for an
+    /// intact file, so every interval must state its end.</summary>
+    [Fact]
+    public async Task ReadingToTheEndGivesFfprobeAnExplicitEndAndFindsEveryPacket()
+    {
+        var path = await CreateAsync("to-end.mkv", ["-f", "lavfi", "-i", "testsrc=size=64x48:rate=10", "-t", "4", "-c:v", "libx264", "-preset", "ultrafast", "-threads", "1", "-g", "10", "-pix_fmt", "yuv420p"]);
+
+        var interval = MediaProbe.IntervalToEnd(TimeSpan.FromSeconds(3));
+        var packets = await new MediaProbe(_tools, new MediaProcess()).ReadPacketsAsync(path, TimeSpan.FromSeconds(3), null, CancellationToken.None);
+
+        Assert.Matches(@"^3%\d+$", interval);
+        Assert.Equal(10, packets.Count);
     }
 
     [Fact]
