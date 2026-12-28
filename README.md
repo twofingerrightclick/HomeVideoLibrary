@@ -4,6 +4,10 @@
 
 *A familiar shelf for your home movies. Sample library shown.*
 
+<h1 align="center"><a href="https://twofingerrightclick.github.io/HomeVideoLibrary/">🌐 Visit the Longplay website</a></h1>
+
+<p align="center"><strong><a href="https://twofingerrightclick.github.io/HomeVideoLibrary/#download">Download for macOS or Windows (beta)</a></strong></p>
+
 **A capable video library manager. A collection that stays yours.**
 
 Longplay helps you organize, annotate, search, trim, merge, and watch your home videos. It brings digitized VHS and Digital8 tapes, long family recordings, and everyday clips into one browsable collection, ready to watch with family.
