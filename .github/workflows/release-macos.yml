@@ -15,6 +15,11 @@ on:
         required: false
         default: false
         type: boolean
+      windows_only:
+        description: 'Only add the Windows files to the existing release of this version; its macOS files stay as they are.'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -67,6 +72,7 @@ jobs:
           python3 scripts/validate-release-notes.py "$VERSION"
 
   test:
+    if: ${{ !inputs.windows_only }}
     # The platform and media tools the app ships with: Ubuntu's older FFmpeg and MKVToolNix behave differently.
     runs-on: macos-15
     env:
@@ -99,6 +105,7 @@ jobs:
           dotnet test tests/HomeVideoLibrary.Tests -c Release --no-build
 
   build-macos:
+    if: ${{ !inputs.windows_only }}
     runs-on: macos-15
     needs: version
     env:
@@ -281,6 +288,10 @@ jobs:
   publish-windows:
     runs-on: windows-2025
     needs: [version, publish, build-windows]
+    # publish is skipped, together with the macOS jobs, when only Windows is added to an existing release.
+    if: >-
+      ${{ !cancelled() && needs.build-windows.result == 'success'
+      && (needs.publish.result == 'success' || (inputs.windows_only && needs.publish.result == 'skipped')) }}
     permissions:
       contents: write
     outputs:
@@ -342,7 +353,8 @@ jobs:
   refresh-site:
     runs-on: ubuntu-latest
     needs: publish-windows
-    if: ${{ needs.publish-windows.outputs.draft == 'false' }}
+    # Without a status function, the macOS jobs skipped by windows_only would skip this one too.
+    if: ${{ !cancelled() && needs.publish-windows.result == 'success' && needs.publish-windows.outputs.draft == 'false' }}
     permissions:
       actions: write
     steps:
