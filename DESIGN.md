@@ -56,7 +56,7 @@ the platform default; digital counters use DSEG7 Classic.
 - **Selection bar** (only with a selection), floating over the bottom edge of the tapes so it never moves them:
   - The count, plus how many the view hides.
   - PLAY, ADD TO ALBUM ▾, NEW ALBUM.
-  - TRIM / SPLIT (one selected) and MERGE (two or more).
+  - EDIT (one selected) and MERGE (two or more).
   - REMOVE FROM ALBUM (when an album is shown), MOVE TO TRASH, and REMOVE FROM LIBRARY (only for videos whose file is
     missing).
   - A clear key.
@@ -123,7 +123,9 @@ right inspector that can be hidden and resized.
 - **Editing is explicit:** nothing is written until SAVE. An amber UNSAVED light shows while edits are pending.
 - **Fullscreen:** the controls come from a transparent native overlay window over the video and hide, with the
   pointer, 2.5 s after the pointer last moved while the video plays.
-- **EDIT tab and Merge page:** trim (in/out, PRECISE), split at the playhead, and merge in a chosen order. The commit
+- **EDIT tab and Merge page:** three latching cards choose TRIM (keep the in/out range), REMOVE (take it out and join the
+  rest) or SPLIT (at the playhead); only the chosen mode's controls show, with one commit key. Trim and remove share the
+  range and PRECISE. The scrub bar frames a kept range in yellow and strikes a removed one out in red. The commit
   key is driven by a plan computed from the file: SAVE when every picture is copied (a precise cut that re-encodes
   only the frames at its cuts counts), RENDER when a picture must be re-encoded. The ⓘ key beside it explains in plain
   words what will happen and why. The edit runs as a render job; the original is never changed. Once a merge is
@@ -160,7 +162,7 @@ chords such as Cmd/Ctrl+S still work there) and plays the sound of the on-screen
 |---|---|
 | Global | Cmd/Ctrl+F search, Cmd/Ctrl+I import, Cmd/Ctrl+, settings |
 | Library | Arrows/Home/End/Page move between tapes; Enter play (in the shelf view, first take the tape out); Space / Shift+Space select / range; Cmd/Ctrl+A select all; Esc puts back the tape in hand, then clears selection, then search; Cmd/Ctrl+N new album from selection; F2 rename the focused album; Delete/Backspace move to Trash, or remove from the shown album; Cmd+Backspace / Ctrl+Delete move to Trash in any view; Cmd/Ctrl+Shift+M merge |
-| Video page | Space / K play; Left / Right seek 5 s (Shift 1 s); J / L seek 10 s; Home / End; [ ] or Page Up / Down previous / next chapter; Up / Down volume; 0 mute; C add chapter; M add moment; I / O trim in / out; F2 rename chapter; Delete / Backspace remove the focused chapter; Shift+C capture frame; F fullscreen; Esc leaves fullscreen, then the page; Cmd/Ctrl+S save; Cmd/Ctrl+\ inspector; Cmd/Ctrl+1 to 5 tabs |
+| Video page | Space / K play; Left / Right seek 5 s (Shift 1 s); J / L seek 10 s; Home / End; [ ] or Page Up / Down previous / next chapter; Up / Down volume; 0 mute; C add chapter; M add moment; I / O in / out point; F2 rename chapter; Delete / Backspace remove the focused chapter; Shift+C capture frame; F fullscreen; Esc leaves fullscreen, then the page; Cmd/Ctrl+S save; Cmd/Ctrl+\ inspector; Cmd/Ctrl+1 to 5 tabs |
 | Merge page | Alt+Up / Down move the selected clip; Esc back |
 
 ## Sound

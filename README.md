@@ -29,7 +29,7 @@ Longplay provides the browsing, playback, search, and editing tools around that 
 - **Add the context.** Give each video a title, description, recording date, and tags. Choose up to twenty frames to keep inside the MKV.
 - **Find what you remember.** Search video and chapter text, filter by tags, or narrow the search to an album.
 - **Make albums.** Collect family favorites, holidays, or a year's worth of recordings without duplicating the videos.
-- **Keep the parts you want.** Trim a recording, split a tape, or merge clips into a new video. The originals stay intact, and chapters and chosen frames follow the new timeline.
+- **Keep the parts you want.** Trim a recording, cut out the part where the camera ran in its bag, split a tape, or merge clips into a new video. The originals stay intact, and chapters and chosen frames follow the new timeline.
 
 ## Add Chapters and Moments while you watch
 

@@ -22,6 +22,8 @@ internal sealed record MkvTrack(int Id, string Type, string Codec, string CodecI
         ("max_content_light", "--max-content-light"), ("max_frame_light", "--max-frame-light"),
         ("chromaticity_coordinates", "--chromaticity-coordinates"), ("white_color_coordinates", "--white-colour-coordinates"),
         ("max_luminance", "--max-luminance"), ("min_luminance", "--min-luminance"),
+        ("projection_type", "--projection-type"), ("projection_private", "--projection-private"), ("projection_pose_yaw", "--projection-pose-yaw"),
+        ("projection_pose_pitch", "--projection-pose-pitch"), ("projection_pose_roll", "--projection-pose-roll"),
     ];
 
     private static readonly (string Property, string Option)[] Flags =
@@ -30,6 +32,15 @@ internal sealed record MkvTrack(int Id, string Type, string Codec, string CodecI
     public string Name => Properties.GetValueOrDefault("track_name", "");
     public int IndexEntries => int.TryParse(Properties.GetValueOrDefault("num_index_entries"), out var entries) ? entries : 0;
 
+    /// <summary>How players turn the picture, in whole degrees from 0 to 359; phones record upright video this way.</summary>
+    public int Rotation => double.TryParse(Properties.GetValueOrDefault("projection_pose_roll"), NumberStyles.Float, CultureInfo.InvariantCulture, out var roll)
+        ? ((int)Math.Round(roll) % 360 + 360) % 360 : 0;
+
+    /// <summary>Whether this is HE-AAC, which stores half the sampling rate it plays at: an explicit object type (5 or 29),
+    /// or the 0x2B7 extension after a plain AAC configuration with its "present" bit set (ffmpeg writes it unset for plain AAC).</summary>
+    public bool IsHighEfficiencyAac => CodecId == "A_AAC" && CodecPrivate.Length >= 4 &&
+        (Convert.ToInt32(CodecPrivate[..2], 16) >> 3 is 5 or 29 || CodecPrivate.Length >= 10 && CodecPrivate.AsSpan(4).StartsWith("56e5", StringComparison.OrdinalIgnoreCase) && Convert.ToInt32(CodecPrivate[8..10], 16) >= 0x80);
+
     /// <summary>Codec, codec configuration and frame or sample format: what mkvmerge needs to be equal to append
     /// this track to another cleanly. Frame durations may differ; Matroska stores a timestamp per frame.</summary>
     public string AppendSignature => string.Join('|', Type, CodecId, CodecPrivate, PixelDimensions,
@@ -37,8 +48,12 @@ internal sealed record MkvTrack(int Id, string Type, string Codec, string CodecI
         BitsPerSample.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The part of <see cref="AppendSignature"/> no muxer can reconcile; tracks that differ here are never appended.</summary>
-    public string FormatSignature => string.Join('|', Type, CodecId, PixelDimensions,
+    public string FormatSignature => string.Join('|', Type, CodecId, PixelDimensions, Rotation,
         SamplingFrequency.ToString(CultureInfo.InvariantCulture), Channels.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>What sound must share to be joined unchanged. A FLAC header also describes its own recording (length and
+    /// checksum), so FLAC compares by format alone.</summary>
+    public string SoundSignature => CodecId == "A_FLAC" ? $"{FormatSignature}|{BitsPerSample}" : AppendSignature;
 
     public ExpectedTrack Expected => new(Type, Codec, Language);
 
@@ -48,7 +63,7 @@ internal sealed record MkvTrack(int Id, string Type, string Codec, string CodecI
     {
         var id = trackId.ToString(CultureInfo.InvariantCulture);
         yield return "--language";
-        yield return $"{id}:{Language}";
+        yield return $"{id}:{Properties.GetValueOrDefault("language_ietf", Language)}";
         foreach (var (property, option) in Flags)
             if (Properties.TryGetValue(property, out var flag))
             {
@@ -105,11 +120,12 @@ internal sealed record MkvInfo(TimeSpan Duration, IReadOnlyList<MkvTrack> Tracks
                     JsonValueKind.String => property.Value.GetString() ?? "",
                     JsonValueKind.True => "true",
                     JsonValueKind.False => "false",
-                    JsonValueKind.Number => property.Value.GetRawText(),
+                    // Without an exponent, which mkvmerge's options do not accept.
+                    JsonValueKind.Number => property.Value.TryGetDecimal(out var number) ? number.ToString(CultureInfo.InvariantCulture) : property.Value.GetRawText(),
                     _ => "",
                 };
         string Text(string name) => properties.GetValueOrDefault(name, "");
-        long Number(string name) => long.TryParse(Text(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : 0;
+        long Number(string name) => long.TryParse(Text(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
         return new MkvTrack(track.GetProperty("id").GetInt32(), track.GetProperty("type").GetString() ?? "", track.GetProperty("codec").GetString() ?? "",
             Text("codec_id"), Text("codec_private_data"), Text("pixel_dimensions"), Number("default_duration"),
             double.TryParse(Text("audio_sampling_frequency"), NumberStyles.Float, CultureInfo.InvariantCulture, out var hertz) ? hertz : 0,
@@ -160,6 +176,8 @@ internal sealed record EditSource(string Path, MkvInfo Mkv, VideoStreamInfo Vide
 {
     public MkvTrack VideoTrack => Mkv.Tracks.First(track => track.Type == "video");
     public IReadOnlyList<MkvTrack> AudioTracks => Mkv.Tracks.Where(track => track.Type == "audio").ToArray();
+    /// <summary>mkvmerge can neither split nor append FLAC sound, which imports make of uncompressed sound.</summary>
+    public bool HasFlacSound => AudioTracks.Any(track => track.CodecId == "A_FLAC");
     public TimeSpan VideoEnd => Timeline.VideoEnd;
     public TimeSpan FrameDuration => VideoTrack.DefaultDurationNanoseconds > 0
         ? TimeSpan.FromTicks(VideoTrack.DefaultDurationNanoseconds / 100) : Timeline.FrameDuration;
@@ -168,12 +186,19 @@ internal sealed record EditSource(string Path, MkvInfo Mkv, VideoStreamInfo Vide
     /// the last frame means "to the end".</summary>
     /// <exception cref="ClipRangeException">The range cannot be kept.</exception>
     public (TimeSpan Start, TimeSpan End) ResolveRange(TimeSpan start, TimeSpan end) => ClipRange.Validate(start, end, VideoEnd);
+
+    /// <summary>The ranges left when [<paramref name="start"/>, <paramref name="end"/>) is removed, one or two, in order.</summary>
+    /// <exception cref="ClipRangeException">The range cannot be removed.</exception>
+    public IReadOnlyList<(TimeSpan Start, TimeSpan End)> ResolveRemoval(TimeSpan start, TimeSpan end) =>
+        ClipRange.ValidateRemoval(start, end, Timeline.StartTime, VideoEnd);
 }
 
 /// <summary>Reads what editing needs to know about library MKVs. Source probes are cached per file content.</summary>
 internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMinutes(5);
+    /// <summary>In frames a second; above any camera's slow motion.</summary>
+    private const double FastestFrameRate = 1000;
     private static readonly TimeSpan EndScan = TimeSpan.FromSeconds(10);
     private const int IdentityChunk = 64 * 1024;
     private const int MaxCachedSources = 64;
@@ -225,7 +250,7 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
     private async Task<VideoStreamInfo> ReadVideoStreamAsync(string path, CancellationToken cancellationToken)
     {
         var result = await process.RunAsync(tools.Ffprobe, ["-v", "error", "-select_streams", "V:0", "-show_entries",
-            "stream=codec_name,profile,level,pix_fmt,field_order,color_range,color_space,color_primaries,color_transfer,sample_aspect_ratio,avg_frame_rate,width,height,has_b_frames",
+            "stream=codec_name,profile,level,pix_fmt,field_order,color_range,color_space,color_primaries,color_transfer,sample_aspect_ratio,avg_frame_rate,r_frame_rate,width,height,has_b_frames",
             "-of", "json", path], ProbeTimeout, cancellationToken);
         if (result.ExitCode != 0) throw new InvalidDataException("The video is unreadable. " + MediaErrors.Summarize(result.StandardError));
         using var document = JsonDocument.Parse(result.StandardOutput);
@@ -233,9 +258,12 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
         if (stream.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Editing requires a video stream.");
         string Text(string name) => stream.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
         int Number(string name) => stream.TryGetProperty(name, out var value) && value.TryGetInt32(out var number) ? number : 0;
+        // ffprobe misreads the average rate of raw DV as thousands of frames a second.
+        var frameRate = TryParseRatio(Text("avg_frame_rate"), out var average) && average <= FastestFrameRate ? Text("avg_frame_rate")
+            : TryParseRatio(Text("r_frame_rate"), out var nominal) && nominal <= FastestFrameRate ? Text("r_frame_rate") : "";
         return new VideoStreamInfo(Text("codec_name"), Text("profile"), Number("level"), Text("pix_fmt"), Text("field_order"),
             Text("color_range"), Text("color_space"), Text("color_primaries"), Text("color_transfer"), Text("sample_aspect_ratio"),
-            Text("avg_frame_rate"), Number("width"), Number("height"), Number("has_b_frames"));
+            frameRate, Number("width"), Number("height"), Number("has_b_frames"));
     }
 
     /// <summary>Video packets of the first video stream with absolute presentation times in about [<paramref name="from"/>,
@@ -244,7 +272,8 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
     public async Task<IReadOnlyList<VideoPacket>> ReadPacketsAsync(string path, TimeSpan from, TimeSpan? length, CancellationToken cancellationToken)
     {
         var start = from < TimeSpan.Zero ? TimeSpan.Zero : from;
-        var interval = length is { } span ? $"{Seconds(start)}%+{Seconds(span)}" : IntervalToEnd(start);
+        // An absolute end: ffprobe counts a relative one from the keyframe it seeks back to, which can be long before the start.
+        var interval = length is { } span ? $"{Seconds(start)}%{Seconds(from + span)}" : IntervalToEnd(start);
         var packets = new List<VideoPacket>();
         var lines = new LineSplitter(line =>
         {
@@ -257,6 +286,23 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
         lines.Append("\n");
         if (result.ExitCode != 0) throw new InvalidDataException("The video's frames could not be read. " + MediaErrors.Summarize(result.StandardError));
         return packets.OrderBy(packet => packet.Pts).ToArray();
+    }
+
+    /// <summary>The time of the first packet of an audio track, or null when it has none.</summary>
+    /// <param name="track">Index among the audio tracks.</param>
+    public async Task<TimeSpan?> ReadSoundStartAsync(string path, int track, CancellationToken cancellationToken)
+    {
+        var result = await process.RunAsync(tools.Ffprobe, ["-v", "error", "-select_streams", $"a:{track.ToString(CultureInfo.InvariantCulture)}",
+            "-read_intervals", "%+#1", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path], ProbeTimeout, cancellationToken);
+        return TryParseSeconds(result.StandardOutput.Trim().TrimEnd(','), out var start) ? start : null;
+    }
+
+    /// <summary>Checks that a file joined from raw pieces kept every frame. mkvmerge takes frames it cannot tell apart for one,
+    /// without a warning, and every later frame would then get the time of the one before it.</summary>
+    public async Task EnsureFrameCountAsync(string path, int expected, CancellationToken cancellationToken)
+    {
+        var frames = (await ReadPacketsAsync(path, TimeSpan.Zero, null, cancellationToken)).Count;
+        if (frames != expected) throw new InvalidDataException($"The joined video has {frames} frames; {expected} were written.");
     }
 
     /// <summary>The bytes of the first video packet at or after the keyframe at or before <paramref name="at"/>, read
@@ -351,7 +397,7 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
     /// packet, or before the first, and still exit with 0.</summary>
     internal static string IntervalToEnd(TimeSpan start) => Seconds(start) + "%1000000000";
 
-    private static bool TryParseSeconds(string? text, out TimeSpan value)
+    public static bool TryParseSeconds(string? text, out TimeSpan value)
     {
         value = TimeSpan.Zero;
         if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) || !double.IsFinite(seconds)) return false;

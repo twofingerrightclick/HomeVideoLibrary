@@ -7,7 +7,8 @@ namespace HomeVideoLibrary.UI.Controls;
 /// <summary>
 /// Latching key for on/off modes (loop, mute, panel visibility) that stays partly depressed and lights
 /// its LED while checked. Stock <c>ToggleButton</c> gets the same look. Style classes: <c>red</c> LED
-/// for record/armed states (default green), sizes <c>toolbar</c> and <c>icon</c>.
+/// for record/armed states (default green), sizes <c>toolbar</c> and <c>icon</c>,
+/// and <c>card</c> for a mode key with a caption.
 /// </summary>
 public class LatchButton : ToggleButton
 {

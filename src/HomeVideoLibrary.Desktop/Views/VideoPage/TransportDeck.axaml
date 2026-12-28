@@ -30,6 +30,7 @@
                 RangeStart="{Binding ScrubRangeStart}"
                 RangeEnd="{Binding ScrubRangeEnd}"
                 IsRangeEditable="{Binding IsScrubRangeEditable}"
+                IsRangeRemoved="{Binding IsScrubRangeRemoved}"
                 RangeChangedCommand="{Binding Edit.ApplyDraggedRangeCommand}"
                 HoverTime="{Binding ScrubHoverTime, Mode=OneWayToSource}"
                 HoverPreview="{Binding ScrubHoverPreview}"/>

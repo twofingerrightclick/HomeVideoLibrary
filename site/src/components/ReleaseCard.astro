@@ -1,0 +1,69 @@
+---
+import { formatReleaseDate, type ReleaseViewModel } from '../lib/releases';
+
+interface Props {
+  release: ReleaseViewModel;
+}
+
+const { release } = Astro.props;
+---
+
+<details class="border border-rule bg-desk group">
+  <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-ink hover:text-desk [&::-webkit-details-marker]:hidden">
+    <div class="flex flex-wrap items-center gap-2.5">
+      <span class="border border-current px-1.5 py-0.5 font-mono text-xs">
+        {release.tagName}
+      </span>
+      <span class="font-medium">{release.title}</span>
+      {release.prerelease && (
+        <span class="border border-current px-1.5 py-0.5 font-mono text-[10px] uppercase">
+          Pre-release
+        </span>
+      )}
+    </div>
+    <div class="flex items-center gap-3 font-mono text-xs opacity-80">
+      {release.publishedAt && <span>{formatReleaseDate(release.publishedAt)}</span>}
+      <span class="group-open:hidden">[+]</span>
+      <span class="hidden group-open:inline">[-]</span>
+    </div>
+  </summary>
+
+  <div class="border-t border-rule bg-window px-4 py-4">
+    <div class="space-y-3 text-sm leading-relaxed text-ink-dim [overflow-wrap:anywhere]">
+      {release.notes.map((block) =>
+        block.kind === 'heading' ? (
+          <h4 class="font-display text-xs font-bold tracking-[0.08em] uppercase text-ink">
+            {block.text}
+          </h4>
+        ) : block.kind === 'list' ? (
+          <ul class="list-disc space-y-1.5 pl-4">
+            {block.items.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>{block.text}</p>
+        )
+      )}
+    </div>
+
+    <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-rule pt-3">
+      {[release.downloads.macos, release.downloads.windows].map(
+        (download) =>
+          download && (
+            <a href={download.url} target="_blank" rel="noopener noreferrer" class="bit-btn text-xs">
+              {download.label}
+            </a>
+          )
+      )}
+      <a
+        href={release.htmlUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="font-mono text-xs text-ink-dim underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
+      >
+        Full release on GitHub
+      </a>
+    </div>
+  </div>
+</details>

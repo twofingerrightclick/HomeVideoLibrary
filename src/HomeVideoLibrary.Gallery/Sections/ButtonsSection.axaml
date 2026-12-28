@@ -86,6 +86,26 @@
           <StackPanel Classes="specimen"><c:LatchButton Content="MT" g:ForcedState.States=":focus-visible" IsChecked="True"/><TextBlock Classes="state" Text="FOCUS"/></StackPanel>
           <StackPanel Classes="specimen"><c:LatchButton Content="LOCKED" IsEnabled="False" IsChecked="True"/><TextBlock Classes="state" Text="DISABLED"/></StackPanel>
           <StackPanel Classes="specimen"><c:LatchButton Classes="toolbar" Content="Loop" IsChecked="True"/><TextBlock Classes="state" Text="TOOLBAR"/></StackPanel>
+          <StackPanel Classes="specimen">
+            <c:LatchButton Classes="card" Width="92">
+              <StackPanel Spacing="5">
+                <PathIcon Data="{StaticResource Vcr.Icon.CutOut}" Width="16" Height="16"/>
+                <TextBlock Text="REMOVE" HorizontalAlignment="Center"/>
+                <TextBlock Classes="caption" Text="Cut one part out"/>
+              </StackPanel>
+            </c:LatchButton>
+            <TextBlock Classes="state" Text="CARD"/>
+          </StackPanel>
+          <StackPanel Classes="specimen">
+            <c:LatchButton Classes="card" Width="92" IsChecked="True">
+              <StackPanel Spacing="5">
+                <PathIcon Data="{StaticResource Vcr.Icon.CutOut}" Width="16" Height="16"/>
+                <TextBlock Text="REMOVE" HorizontalAlignment="Center"/>
+                <TextBlock Classes="caption" Text="Cut one part out"/>
+              </StackPanel>
+            </c:LatchButton>
+            <TextBlock Classes="state" Text="CARD LATCHED"/>
+          </StackPanel>
           <StackPanel Classes="specimen"><ToggleButton Content="Stock toggle"/><TextBlock Classes="state" Text="STOCK TOGGLE"/></StackPanel>
         </StackPanel>
       </StackPanel>

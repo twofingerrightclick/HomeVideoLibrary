@@ -28,6 +28,19 @@ public sealed record PlanDescription(string Summary, string Details, bool Render
         return new PlanDescription(summary, details, plan.RendersVideo, brief);
     }
 
+    public static PlanDescription Removal(ClipRemovalPlan plan)
+    {
+        var range = $"{Timecode.Format(plan.RemovedStart)} – {Timecode.Format(plan.RemovedEnd)}";
+        var brief = plan.IsLossless ? $"Lossless · removes {range}" : plan.RendersVideo ? "Re-encodes the new copy" : "Exact cut · mostly lossless";
+        var outcome = $"Removes {range} and joins what is left into one new video ({Length(plan.KeptDuration)}).";
+        var details = plan.IsLossless
+            ? $"{outcome} Picture and sound are copied exactly, so no quality is lost. {plan.Note}"
+            : plan.RendersVideo
+                ? $"{outcome} No keyframe falls inside what is left, so all of it is re-encoded: {Length(plan.KeptDuration)} of video to render."
+                : $"{outcome} The {Length(plan.ReencodedDuration)} next to the cut is re-encoded so it falls on the exact frames; the other {Length(plan.KeptDuration - plan.ReencodedDuration)} is copied exactly.";
+        return new PlanDescription($"Removes {range}. {plan.Note}", details, plan.RendersVideo, brief);
+    }
+
     public static PlanDescription Split(ClipCutPlan plan)
     {
         var at = Timecode.Format(plan.ActualStart);

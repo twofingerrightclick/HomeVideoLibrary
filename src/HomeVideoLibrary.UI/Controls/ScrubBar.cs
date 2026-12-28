@@ -36,7 +36,7 @@ public sealed class RangeChangedEventArgs(TimeSpan start, TimeSpan end) : Routed
 [TemplatePart("PART_Popup", typeof(Popup))]
 [TemplatePart("PART_HoverTime", typeof(TextBlock))]
 [TemplatePart("PART_HoverTimeGhost", typeof(TextBlock))]
-[PseudoClasses(":scrubbing", ":range-handle")]
+[PseudoClasses(":scrubbing", ":range-handle", ":range-removed")]
 public class ScrubBar : TemplatedControl
 {
     private enum RangeHandle { None, Start, End }
@@ -108,6 +108,11 @@ public class ScrubBar : TemplatedControl
     /// <summary>When true and a range is shown, its start and end brackets can be dragged directly on the timeline.</summary>
     public static readonly StyledProperty<bool> IsRangeEditableProperty =
         AvaloniaProperty.Register<ScrubBar, bool>(nameof(IsRangeEditable));
+
+    /// <summary>Whether the range is footage to take out rather than keep. The theme then strikes out the range itself
+    /// instead of dimming what is outside it.</summary>
+    public static readonly StyledProperty<bool> IsRangeRemovedProperty =
+        AvaloniaProperty.Register<ScrubBar, bool>(nameof(IsRangeRemoved));
 
     /// <summary>Executed with a <see cref="ScrubRange"/> when a range handle drag is released.</summary>
     public static readonly StyledProperty<ICommand?> RangeChangedCommandProperty =
@@ -274,6 +279,12 @@ public class ScrubBar : TemplatedControl
     {
         get => GetValue(IsRangeEditableProperty);
         set => SetValue(IsRangeEditableProperty, value);
+    }
+
+    public bool IsRangeRemoved
+    {
+        get => GetValue(IsRangeRemovedProperty);
+        set => SetValue(IsRangeRemovedProperty, value);
     }
 
     public ICommand? RangeChangedCommand
@@ -484,6 +495,10 @@ public class ScrubBar : TemplatedControl
             }
 
             RebuildSpans();
+        }
+        else if (change.Property == IsRangeRemovedProperty)
+        {
+            PseudoClasses.Set(":range-removed", IsRangeRemoved);
         }
         else if (change.Property == PositionProperty)
         {

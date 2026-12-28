@@ -1,7 +1,9 @@
 ---
+import ReleaseCard from './ReleaseCard.astro';
 import {
   downloadCardState,
-  formatReleaseDate,
+  olderReleasesLabel,
+  RECENT_RELEASES,
   RELEASE_HISTORY_LIMIT,
   RELEASES_PER_PAGE,
   releaseCountLabel,
@@ -13,6 +15,8 @@ import { GITHUB_RELEASES_API, GITHUB_RELEASES_URL, GITHUB_REPO_URL, withBase } f
 
 const releases = await fetchReleasesAtBuild(import.meta.env.GITHUB_TOKEN);
 const history = (releases ?? []).slice(0, RELEASE_HISTORY_LIMIT);
+const recent = history.slice(0, RECENT_RELEASES);
+const older = history.slice(RECENT_RELEASES);
 
 interface PlatformCard {
   platform: Platform;
@@ -197,70 +201,18 @@ const cards = platformCards.map((card) => ({ ...card, state: downloadCardState(r
         </div>
 
         <div class="mt-3 space-y-2" data-releases-list>
-          {
-            history.map((release) => (
-              <details class="border border-rule bg-desk group">
-                <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-ink hover:text-desk [&::-webkit-details-marker]:hidden">
-                  <div class="flex flex-wrap items-center gap-2.5">
-                    <span class="border border-current px-1.5 py-0.5 font-mono text-xs">
-                      {release.tagName}
-                    </span>
-                    <span class="font-medium">{release.title}</span>
-                    {release.prerelease && (
-                      <span class="border border-current px-1.5 py-0.5 font-mono text-[10px] uppercase">
-                        Pre-release
-                      </span>
-                    )}
-                  </div>
-                  <div class="flex items-center gap-3 font-mono text-xs opacity-80">
-                    {release.publishedAt && <span>{formatReleaseDate(release.publishedAt)}</span>}
-                    <span class="group-open:hidden">[+]</span>
-                    <span class="hidden group-open:inline">[-]</span>
-                  </div>
-                </summary>
-
-                <div class="border-t border-rule bg-window px-4 py-4">
-                  <div class="space-y-3 text-sm leading-relaxed text-ink-dim [overflow-wrap:anywhere]">
-                    {release.notes.map((block) =>
-                      block.kind === 'heading' ? (
-                        <h4 class="font-display text-xs font-bold tracking-[0.08em] uppercase text-ink">
-                          {block.text}
-                        </h4>
-                      ) : block.kind === 'list' ? (
-                        <ul class="list-disc space-y-1.5 pl-4">
-                          {block.items.map((item) => (
-                            <li>{item}</li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p>{block.text}</p>
-                      )
-                    )}
-                  </div>
-
-                  <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-rule pt-3">
-                    {[release.downloads.macos, release.downloads.windows].map(
-                      (download) =>
-                        download && (
-                          <a href={download.url} target="_blank" rel="noopener noreferrer" class="bit-btn text-xs">
-                            {download.label}
-                          </a>
-                        )
-                    )}
-                    <a
-                      href={release.htmlUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="font-mono text-xs text-ink-dim underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
-                    >
-                      Full release on GitHub
-                    </a>
-                  </div>
-                </div>
-              </details>
-            ))
-          }
+          {recent.map((release) => <ReleaseCard release={release} />)}
         </div>
+
+        <details class="group/older mt-3" data-releases-older hidden={older.length === 0}>
+          <summary class="bit-btn cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <span class="group-open/older:hidden" data-releases-older-label>{olderReleasesLabel(older.length)}</span>
+            <span class="hidden group-open/older:inline">Hide older releases</span>
+          </summary>
+          <div class="mt-3 space-y-2" data-releases-older-list>
+            {older.map((release) => <ReleaseCard release={release} />)}
+          </div>
+        </details>
 
         <p
           class="border border-rule bg-desk p-4 text-sm text-ink-dim"
@@ -336,6 +288,8 @@ const cards = platformCards.map((card) => ({ ...card, state: downloadCardState(r
     downloadCardState,
     formatReleaseDate,
     normalizeReleases,
+    olderReleasesLabel,
+    RECENT_RELEASES,
     RELEASE_HISTORY_LIMIT,
     releaseCountLabel,
     releasesFingerprint,
@@ -352,6 +306,9 @@ const cards = platformCards.map((card) => ({ ...card, state: downloadCardState(r
     const initialFingerprint = section.dataset.releasesFingerprint ?? '';
     const statusEl = section.querySelector<HTMLElement>('[data-releases-status]');
     const listEl = section.querySelector<HTMLElement>('[data-releases-list]');
+    const olderEl = section.querySelector<HTMLDetailsElement>('[data-releases-older]');
+    const olderListEl = section.querySelector<HTMLElement>('[data-releases-older-list]');
+    const olderLabelEl = section.querySelector<HTMLElement>('[data-releases-older-label]');
     const fallbackEl = section.querySelector<HTMLElement>('[data-releases-fallback]');
     const template = section.querySelector<HTMLTemplateElement>('[data-release-card-template]');
 
@@ -493,14 +450,15 @@ const cards = platformCards.map((card) => ({ ...card, state: downloadCardState(r
             statusEl.textContent = releaseCountLabel(history.length);
           }
 
-          const userFocusedInside = Boolean(listEl && listEl.contains(document.activeElement));
+          const userFocusedInside = [listEl, olderEl].some((el) => el?.contains(document.activeElement));
           if (listEl && releasesFingerprint(history) !== initialFingerprint && !userFocusedInside) {
-            const frag = document.createDocumentFragment();
-            history.forEach((rel) => {
-              const card = renderReleaseCard(rel);
-              if (card) frag.appendChild(card);
-            });
-            listEl.replaceChildren(frag);
+            const renderCards = (releases: ReleaseViewModel[]) =>
+              releases.map(renderReleaseCard).filter((card) => card !== null);
+            const older = history.slice(RECENT_RELEASES);
+            listEl.replaceChildren(...renderCards(history.slice(0, RECENT_RELEASES)));
+            olderListEl?.replaceChildren(...renderCards(older));
+            if (olderLabelEl) olderLabelEl.textContent = olderReleasesLabel(older.length);
+            if (olderEl) olderEl.hidden = older.length === 0;
             if (fallbackEl) fallbackEl.hidden = history.length > 0;
           }
         })

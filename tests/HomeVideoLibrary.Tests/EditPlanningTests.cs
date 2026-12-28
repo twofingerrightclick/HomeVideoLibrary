@@ -31,7 +31,7 @@ public sealed class EditPlanningTests
         // Keyframes every 2 s; 2.4..3.6 falls inside one group of pictures.
         var packets = Enumerable.Range(0, 100).Select(frame => new VideoPacket(TimeSpan.FromMilliseconds(frame * 100), frame % 20 == 0)).ToArray();
 
-        var plan = CutPlanner.PlanPreciseTrim(packets, packets, TimeSpan.FromSeconds(2.4), TimeSpan.FromSeconds(3.6), Ten).ToPublic();
+        var plan = CutPlanner.PlanPreciseTrim(packets, packets, TimeSpan.FromSeconds(2.4), TimeSpan.FromSeconds(3.6), TimeSpan.Zero, Ten).ToPublic();
 
         Assert.Equal(TimeSpan.FromSeconds(1.2), plan.ReencodedDuration);
         Assert.Equal(plan.ActualEnd - plan.ActualStart, plan.ReencodedDuration);
@@ -43,7 +43,7 @@ public sealed class EditPlanningTests
     {
         var packets = Enumerable.Range(0, 100).Select(frame => new VideoPacket(TimeSpan.FromMilliseconds(frame * 100), frame % 20 == 0)).ToArray();
 
-        var plan = CutPlanner.PlanPreciseTrim(packets, packets, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(6.5), Ten).ToPublic();
+        var plan = CutPlanner.PlanPreciseTrim(packets, packets, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(6.5), TimeSpan.Zero, Ten).ToPublic();
 
         Assert.Equal(TimeSpan.FromSeconds(1), plan.ReencodedDuration); // 1.5..2.0 and 6.0..6.5.
         Assert.False(plan.RendersVideo);
@@ -86,6 +86,14 @@ public sealed class EditPlanningTests
         Assert.Equal(rendersVideo, plan.Clips[1].ReencodesVideo);
     }
 
+    [Theory]
+    [InlineData("119056e500", false)] // Plain AAC as ffmpeg writes it.
+    [InlineData("1190", false)]
+    [InlineData("138856e5a0", true)]
+    [InlineData("2b920800", true)]
+    public void OnlyHighEfficiencyAacIsRecognisedAsSuch(string codecPrivate, bool expected) =>
+        Assert.Equal(expected, new MkvTrack(1, "audio", "AAC", "A_AAC", codecPrivate, "", 0, 24_000, 2, 0, "und", new Dictionary<string, string>()).IsHighEfficiencyAac);
+
     /// <summary>A clip with one audio track whose codec configuration is unique, so mkvmerge would not be expected to
     /// append it. Tests make the first clip longer, so it sets the merged format.</summary>
     private static EditSource Clip(string codec = "h264", string profile = "High", int width = 1920, int height = 1080, string sar = "1:1",
@@ -101,5 +109,19 @@ public sealed class EditPlanningTests
         return new EditSource("/library/clip.mkv", new MkvInfo(length, tracks, []),
             new VideoStreamInfo(codec, profile, 40, pixelFormat, fieldOrder, "tv", "bt709", "bt709", "bt709", sar, "25/1", width, height),
             new MediaTimeline(TimeSpan.Zero, length, length, TimeSpan.FromMilliseconds(40), length, length));
+    }
+
+    [Fact]
+    public void TrackHeadersAreCopiedWithoutExponentsAndWithTheirRotation()
+    {
+        const string json = """
+            {"tracks":[{"id":0,"type":"video","codec":"HEVC","properties":{"min_luminance":9.999999747378752e-05,"projection_pose_roll":-90.0}}]}
+            """;
+
+        var track = Assert.Single(MkvInfo.Parse(json).Tracks);
+
+        Assert.Equal(270, track.Rotation);
+        Assert.Contains("0:0.00009999999747378752", track.HeaderArguments(0));
+        Assert.Contains("--projection-pose-roll", track.HeaderArguments(0));
     }
 }

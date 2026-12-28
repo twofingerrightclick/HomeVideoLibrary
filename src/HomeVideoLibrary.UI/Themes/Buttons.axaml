@@ -441,6 +441,13 @@
         <Setter Property="Opacity" Value="0.4"/>
       </Style>
     </Style>
+    <!-- Mode card: glyph, name and a caption stacked under the LED, for keys that each choose one of a few modes.
+         Its caption is content, so Surfaces.axaml styles it. -->
+    <Style Selector="^.card">
+      <Setter Property="Padding" Value="4,14,4,9"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Top"/>
+    </Style>
     <!-- Small latch: the LED moves to a vertical bar at the left so it clears the legend. -->
     <Style Selector="^.toolbar">
       <Setter Property="MinHeight" Value="{DynamicResource Vcr.Size.Toolbar}"/>

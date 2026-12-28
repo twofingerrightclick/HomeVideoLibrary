@@ -117,7 +117,7 @@
               <ScrollViewer IsVisible="{Binding Edit, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <editing:EditTab DataContext="{Binding Edit}" Margin="4,4,8,12"/>
               </ScrollViewer>
-              <TextBlock Classes="meta" Margin="8,16" TextWrapping="Wrap" Text="Editing tools are missing, so trim and split are unavailable."
+              <TextBlock Classes="meta" Margin="8,16" TextWrapping="Wrap" Text="Editing tools are missing, so editing is unavailable."
                          IsVisible="{Binding Edit, Converter={x:Static ObjectConverters.IsNull}}"/>
             </Panel>
           </TabItem>

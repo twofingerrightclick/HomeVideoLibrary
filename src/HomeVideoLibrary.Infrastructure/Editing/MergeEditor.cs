@@ -20,8 +20,8 @@ internal sealed record AudioTarget(MkvTrack Reference, IReadOnlyList<string> Enc
 /// <summary>How a merge joins its clips. mkvmerge's append is tried whenever the track formats agree (it judges codec
 /// configuration itself); otherwise, or when it refuses, the composite joins raw video pieces (copied, or re-encoded to
 /// the dominant clip's format) with the other tracks laid out on the video's timeline.</summary>
-/// <param name="TryAppend">The tracks agree in codec, size and sample format, and no clip's audio runs past its
-/// video (which would leave a hole in the picture where the next clip starts).</param>
+/// <param name="TryAppend">The tracks agree in codec, size and sample format, none has FLAC sound, and no
+/// clip's audio or subtitles run past its video (which would leave a hole in the picture where the next clip starts).</param>
 /// <param name="ExpectAppend">mkvmerge is expected to accept the append: codec configurations are identical too.</param>
 /// <param name="Subtitles">Subtitle tracks carried by the composite; empty when the clips' subtitle layouts differ.</param>
 /// <param name="RateNote">Says which frame rates copied clips keep, when they differ; otherwise empty.</param>
@@ -67,6 +67,7 @@ internal sealed record MergePlan(bool TryAppend, bool ExpectAppend, VideoTarget 
             return $"it is {video.Width}×{video.Height} and the merged video is {target.Width}×{target.Height}";
         if (video.SampleAspectRatio != target.SampleAspectRatio)
             return $"its pixel shape ({video.SampleAspectRatio}) differs from the merged video's ({target.SampleAspectRatio})";
+        if (source.VideoTrack.Rotation != Video.Rotation) return "it is turned a different way";
         if (video.FieldOrder != target.FieldOrder)
             return $"its interlacing ({video.FieldOrder}) differs from the merged video's ({target.FieldOrder})";
         return $"its colour format ({video.PixelFormat}) differs from the merged video's ({target.PixelFormat})";
@@ -94,9 +95,17 @@ internal static class MergePlanner
     {
         static IEnumerable<string> Formats(EditSource source) => source.Mkv.Tracks.Select(track => track.FormatSignature);
         static IEnumerable<string> Configurations(EditSource source) => source.Mkv.Tracks.Select(track => track.AppendSignature);
-        var tryAppend = sources.All(source => Formats(source).SequenceEqual(Formats(sources[0]))) &&
-            sources.SkipLast(1).All(source => source.Timeline.AudioEnd is not { } audioEnd || audioEnd <= source.VideoEnd + AudioOverhang);
-        var expectAppend = tryAppend && sources.All(source => Configurations(source).SequenceEqual(Configurations(sources[0])));
+        var sameConfigurations = sources.All(source => Configurations(source).SequenceEqual(Configurations(sources[0])));
+        var tryAppend = !sources.Any(source => source.HasFlacSound) && sources.All(source => Formats(source).SequenceEqual(Formats(sources[0]))) &&
+            // For HEVC, mkvmerge drops a later clip's differing configuration without a warning, and its frames no longer decode.
+            (sameConfigurations || sources[0].Video.CodecName != "hevc") &&
+            sources.SkipLast(1).All(source => source.Timeline.AudioEnd is not { } audioEnd || audioEnd <= source.VideoEnd + AudioOverhang) &&
+            // mkvmerge starts the next clip after the longest track, so a subtitle left on screen would delay its picture.
+            sources.SkipLast(1).All(source => source.Mkv.Tracks.All(track => track.Type != "subtitles") ||
+                source.Timeline.ContainerEnd <= source.VideoEnd + AudioOverhang);
+        if (!tryAppend && sources.Any(source => source.Mkv.Tracks.Any(track => track.CodecId == "S_TEXT/WEBVTT")))
+            throw new InvalidDataException("One of these videos uses an unusual format (WebVTT subtitles), so they can't be merged.");
+        var expectAppend = tryAppend && sameConfigurations;
 
         var dominant = sources.Select((source, index) => (source, index)).GroupBy(item => VideoKey(item.source))
             .OrderByDescending(group => group.Sum(item => (item.source.VideoEnd - item.source.Timeline.StartTime).Ticks))
@@ -113,7 +122,8 @@ internal static class MergePlanner
         var sar = MediaProbe.TryParseRatio(reference.Video.SampleAspectRatio, out _) ? reference.Video.SampleAspectRatio : "1:1";
         var video = new VideoTarget(codec, Math.Max(2, reference.Video.Width / 2 * 2), Math.Max(2, reference.Video.Height / 2 * 2), sar, frameRate,
             VideoEncoding.EncodablePixelFormat(codec, reference.Video.PixelFormat), reference.Video,
-            TimeSpan.FromTicks((long)Math.Round(TimeSpan.TicksPerSecond / (rate > 0 ? rate : 30))));
+            TimeSpan.FromTicks((long)Math.Round(TimeSpan.TicksPerSecond / (rate > 0 ? rate : 30))),
+            canJoinRaw ? reference.VideoTrack.Rotation : 0);
 
         var audioReference = reference.AudioTracks.Count > 0 ? reference : sources.FirstOrDefault(source => source.AudioTracks.Count > 0);
         var audio = new List<AudioTarget>();
@@ -121,7 +131,7 @@ internal static class MergePlanner
         foreach (var (track, index) in (audioReference?.AudioTracks ?? []).Select((track, index) => (track, index)))
         {
             var matches = sources.Select(source => source.AudioTracks.Count > index &&
-                source.AudioTracks[index].AppendSignature == track.AppendSignature).ToArray();
+                source.AudioTracks[index].SoundSignature == track.SoundSignature).ToArray();
             var encoder = VideoEncoding.AudioEncoder(track);
             var canCopy = matches.All(match => match) || encoder is not null;
             audio.Add(new AudioTarget(track, encoder ?? ["aac", "-b:a", "192k"], canCopy ? track.Codec : "AAC"));
@@ -160,7 +170,7 @@ internal static class MergePlanner
     /// decoder, and frame rate is per frame in Matroska, so neither is part of it; the plan notes them instead, as
     /// LosslessCut's merge check warns about them rather than refusing.</summary>
     private static string VideoKey(EditSource source) => string.Join('|', source.Video.CodecName, ProfileFamily(source.Video.Profile),
-        source.Video.Width, source.Video.Height, source.Video.PixelFormat, source.Video.SampleAspectRatio, source.Video.FieldOrder);
+        source.Video.Width, source.Video.Height, source.Video.PixelFormat, source.Video.SampleAspectRatio, source.Video.FieldOrder, source.VideoTrack.Rotation);
 
     internal static string ProfileFamily(string profile) =>
         profile.Replace("Constrained ", "", StringComparison.Ordinal).Replace(" Intra", "", StringComparison.Ordinal);
@@ -171,6 +181,12 @@ internal static class MergePlanner
 
 internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaProbe probe, MediaCommands commands)
 {
+    /// <summary>How late the joined sound and subtitles are written, until the final mux moves them back. Compressed sound
+    /// starts with a silent packet before zero, and ffmpeg's concatenation would move a clip that starts before zero later.</summary>
+    private static readonly TimeSpan JoinMargin = TimeSpan.FromSeconds(1);
+
+    private static readonly TimeSpan LongestPacket = TimeSpan.FromSeconds(0.1);
+
     /// <summary>Appends the clips with mkvmerge. Returns null, leaving no output, when mkvmerge judges the tracks
     /// incompatible. mkvmerge marks where each appended file starts with a generated chapter; those positions are
     /// the joins (the chapters themselves are replaced when the metadata is written).</summary>
@@ -222,8 +238,11 @@ internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaP
             TimeSpan length;
             if (clip.CopyVideo)
             {
-                var frames = (await probe.ReadPacketsAsync(source.Path, source.Timeline.StartTime, null, cancellationToken)).Select(packet => packet.Pts).ToArray();
-                var written = await commands.FfmpegAsync(["-i", source.Path, "-map", "0:v:0", "-c", "copy", "-bsf:v", bitstreamFilter, "-f", rawFormat, piece],
+                // The leading pictures of a clip cut at an open-GOP keyframe come before its start: they cannot be decoded, and
+                // would share their times with the clip before. ffmpeg's times count from the start.
+                var frames = (await probe.ReadPacketsAsync(source.Path, source.Timeline.StartTime, null, cancellationToken)).Select(packet => packet.Pts)
+                    .Where(pts => pts >= source.Timeline.StartTime).ToArray();
+                var written = await commands.FfmpegAsync(["-i", source.Path, "-map", "0:v:0", "-c", "copy", "-bsf:v", "noise=drop='lt(pts\\,0)'," + bitstreamFilter, "-f", rawFormat, piece],
                     span, Step, cancellationToken);
                 if (written != frames.Length)
                     throw new InvalidDataException($"{Path.GetFileName(source.Path)} has {frames.Length} frames but {written} were copied.");
@@ -249,34 +268,37 @@ internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaP
         var others = plan.Audio.Count + plan.Subtitles.Count > 0 ? await JoinOtherTracksAsync(plan, lengths, scratch, cancellationToken) : null;
         progress(1 / 1.1);
 
-        var arguments = new List<string> { "--no-date", "-o", output };
+        List<string> arguments = [.. MediaCommands.JoinedOutput, output];
         // A copied clip's header (flags, display size, colour) describes the joined video; re-encoded video keeps only the language.
         var copied = plan.Clips.FirstOrDefault(clip => clip.CopyVideo)?.Source;
         arguments.AddRange(copied?.VideoTrack.HeaderArguments(0) ?? ["--language", "0:" + plan.Clips[0].Source.VideoTrack.Language]);
-        arguments.AddRange(["--timestamps", "0:" + timestampFile, "(", .. pieces, ")"]);
+        arguments.AddRange(["--timestamps", "0:" + timestampFile, .. await VideoEncoding.JoinRawAsync(video.CodecName, pieces, scratch, cancellationToken)]);
         if (others is not null)
         {
             var tracks = plan.Audio.Select(target => target.Reference).Concat(plan.Subtitles).ToArray();
             foreach (var (track, index) in tracks.Select((track, index) => (track, index)))
-                arguments.AddRange(track.HeaderArguments(index));
+                arguments.AddRange([.. track.HeaderArguments(index), "--sync", string.Create(CultureInfo.InvariantCulture, $"{index}:{-JoinMargin.TotalMilliseconds}")]);
             arguments.Add(others);
         }
         arguments.AddRange(ForeignAttachmentInputs(plan.Clips.Select(clip => clip.Source)));
         await commands.MkvMergeAsync(arguments, null, cancellationToken);
-        await commands.SetVideoFrameDurationAsync(output, copied?.FrameDuration ?? video.FrameDuration, cancellationToken);
+        await commands.SetVideoHeaderAsync(output, copied?.VideoTrack.DefaultDurationNanoseconds is > 0 and var nanoseconds ? nanoseconds
+            : (copied?.FrameDuration ?? video.FrameDuration).Ticks * 100, video.Colour.IsProgressive, cancellationToken);
+        await probe.EnsureFrameCountAsync(output, timestamps.Count, cancellationToken);
         var joins = new List<TimeSpan>();
         var offset = TimeSpan.Zero;
         foreach (var length in lengths.Take(lengths.Count - 1)) joins.Add(offset += length);
         return new MergeOutput(joins, position, IsAppend: false);
     }
 
-    /// <summary>Each clip's foreign attachments, once per file name, added as attachment-only inputs.</summary>
-    private static IEnumerable<string> ForeignAttachmentInputs(IEnumerable<EditSource> sources)
+    /// <summary>Each clip's foreign attachments, without those an earlier clip has under the same file name, added as attachment-only inputs.</summary>
+    internal static IEnumerable<string> ForeignAttachmentInputs(IEnumerable<EditSource> sources)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var source in sources)
         {
-            var ids = source.Mkv.ForeignAttachments.Where(attachment => names.Add(attachment.FileName)).Select(attachment => attachment.Id).ToArray();
+            var ids = source.Mkv.ForeignAttachments.Where(attachment => !names.Contains(attachment.FileName)).Select(attachment => attachment.Id).ToArray();
+            names.UnionWith(source.Mkv.ForeignAttachments.Select(attachment => attachment.FileName));
             if (ids.Length == 0) continue;
             foreach (var argument in new[] { "-D", "-A", "-S", "-B", "-T", "--no-chapters", "--no-global-tags", "--attachments",
                          string.Join(',', ids.Select(id => id.ToString(CultureInfo.InvariantCulture))), source.Path })
@@ -285,7 +307,7 @@ internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaP
     }
 
     /// <summary>Builds one file per clip with the target audio and subtitle layout, then concatenates them so each
-    /// clip's tracks start exactly where its video does and stop where its video stops.</summary>
+    /// clip's tracks start exactly where its video does and stop where its video stops, all <see cref="JoinMargin"/> late.</summary>
     private async Task<string> JoinOtherTracksAsync(MergePlan plan, IReadOnlyList<TimeSpan> lengths, string scratch, CancellationToken cancellationToken)
     {
         var list = new List<string>();
@@ -299,32 +321,45 @@ internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaP
             {
                 var target = plan.Audio[track];
                 arguments.AddRange(["-map", choice.Kind == AudioSourceKind.Silence ? "1:a:0" : $"0:a:{choice.TrackIndex}"]);
-                if (choice.Kind == AudioSourceKind.Copy)
+                // Lossless sound is written again, which changes nothing but lets it stop exactly where the next clip's starts:
+                // a long packet would run into it.
+                if (choice.Kind == AudioSourceKind.Copy && !VideoEncoding.IsLosslessSound(target.Reference))
                     arguments.AddRange([$"-c:a:{track}", "copy"]);
                 else
                 {
                     arguments.AddRange([$"-c:a:{track}", target.Encoder[0], .. Retarget(target.Encoder.Skip(1), track)]);
-                    if (target.Reference.SamplingFrequency > 0)
-                        arguments.AddRange([$"-ar:a:{track}", target.Reference.SamplingFrequency.ToString(CultureInfo.InvariantCulture)]);
+                    var frequency = target.Reference.SamplingFrequency * (target.Reference.IsHighEfficiencyAac ? 2 : 1);
+                    if (frequency > 0) arguments.AddRange([$"-ar:a:{track}", frequency.ToString(CultureInfo.InvariantCulture)]);
                     if (target.Reference.Channels > 0)
                         arguments.AddRange([$"-ac:a:{track}", target.Reference.Channels.ToString(CultureInfo.InvariantCulture)]);
+                    arguments.AddRange([$"-filter:a:{track}", $"atrim=end={MediaProbe.Seconds(lengths[index] + await NextSoundDelayAsync(plan.Clips, index, track, cancellationToken))}"]);
                 }
             }
             for (var subtitle = 0; subtitle < plan.Subtitles.Count; subtitle++)
                 arguments.AddRange(["-map", $"0:s:{subtitle}", $"-c:s:{subtitle}", "copy"]);
-            arguments.AddRange(["-vn", "-dn", "-f", "matroska", piece]);
+            // The first clip keeps the packet before its start; in a later one it would run into the clip before.
+            if (index > 0) arguments.AddRange(["-bsf:a", "noise=drop='lt(pts*tb\\,0)'"]);
+            arguments.AddRange(["-vn", "-dn", "-output_ts_offset", MediaProbe.Seconds(JoinMargin), "-avoid_negative_ts", "disabled", "-f", "matroska", piece]);
             await commands.FfmpegAsync(arguments, lengths[index], null, cancellationToken);
-            var seconds = MediaProbe.Seconds(lengths[index]);
-            list.Add($"file '{Path.GetFileName(piece)}'");
-            list.Add($"outpoint {seconds}");
-            list.Add($"duration {seconds}");
+            var from = index == 0 ? TimeSpan.Zero : JoinMargin;
+            var to = JoinMargin + lengths[index];
+            list.AddRange([$"file '{Path.GetFileName(piece)}'", $"inpoint {MediaProbe.Seconds(from)}", $"outpoint {MediaProbe.Seconds(to)}", $"duration {MediaProbe.Seconds(to - from)}"]);
         }
         var listPath = Path.Combine(scratch, "tracks.txt");
         await File.WriteAllLinesAsync(listPath, list, cancellationToken);
         var joined = Path.Combine(scratch, "tracks.mka");
-        await commands.FfmpegAsync(["-f", "concat", "-safe", "0", "-i", listPath, "-map", "0", "-c", "copy", "-f", "matroska", joined],
+        await commands.FfmpegAsync(["-copyts", "-f", "concat", "-safe", "0", "-i", listPath, "-map", "0", "-c", "copy", "-avoid_negative_ts", "disabled", "-f", "matroska", joined],
             TimeSpan.Zero, null, cancellationToken);
         return joined;
+    }
+
+    /// <summary>How long after its picture the next clip's sound starts, up to one packet. The second half of a split video starts
+    /// with such a gap, and the end of the first half fills it.</summary>
+    private async Task<TimeSpan> NextSoundDelayAsync(IReadOnlyList<MergeClip> clips, int index, int track, CancellationToken cancellationToken)
+    {
+        if (index + 1 == clips.Count || clips[index + 1] is not { } next || next.Audio[track].Kind == AudioSourceKind.Silence) return TimeSpan.Zero;
+        var delay = await probe.ReadSoundStartAsync(next.Source.Path, next.Audio[track].TrackIndex, cancellationToken) - next.Source.Timeline.StartTime;
+        return delay is { } gap && gap > TimeSpan.Zero && gap <= LongestPacket ? gap : TimeSpan.Zero;
     }
 
     /// <summary>Binds per-codec options such as <c>-b:a</c> to one output audio stream.</summary>

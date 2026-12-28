@@ -48,7 +48,9 @@ export interface ReleaseViewModel {
 
 /** Releases fetched per request, enough to find a platform's newest build when recent releases lack one. */
 export const RELEASES_PER_PAGE = 30;
-/** Releases shown in the release history list. */
+/** Releases listed at once; the rest of the history is collapsed below them. */
+export const RECENT_RELEASES = 3;
+/** Releases shown in the release history, collapsed ones included. */
 export const RELEASE_HISTORY_LIMIT = 10;
 
 const MAX_NOTE_BLOCKS = 10;
@@ -298,7 +300,12 @@ export function downloadCardState(releases: ReleaseViewModel[] | null, platform:
 
 export function releaseCountLabel(count: number): string {
   if (count === 0) return 'No public releases published yet';
+  if (count > RECENT_RELEASES) return `Showing the latest ${RECENT_RELEASES} releases`;
   return `Showing ${count} published release${count === 1 ? '' : 's'}`;
+}
+
+export function olderReleasesLabel(count: number): string {
+  return `Show ${count} older release${count === 1 ? '' : 's'}`;
 }
 
 export function formatBytes(bytes: number | null): string {
