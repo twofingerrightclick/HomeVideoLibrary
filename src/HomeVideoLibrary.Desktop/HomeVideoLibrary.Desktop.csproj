@@ -3,6 +3,9 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>HomeVideoLibrary</AssemblyName>
     <Title>Home Video Library</Title>
+    <!-- The Windows executable, shortcut and installer icon, the same artwork as Assets/app-icon.icns. -->
+    <ApplicationIcon>Assets/app-icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <Product>Home Video Library</Product>
     <Description>A home for your videos, chapters and memories.</Description>
     <VersionPrefix>0.4.0</VersionPrefix>
@@ -10,7 +13,7 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
-    <AvaloniaResource Include="Assets/**" />
+    <AvaloniaResource Include="Assets/**" Exclude="Assets/app-icon.ico" />
     <AvaloniaResource Include="Styles/**" />
     <PackageReference Include="LibVLCSharp.Avalonia" Version="3.10.2" />
     <PackageReference Include="Avalonia" Version="11.3.22" />

@@ -1,4 +1,5 @@
 using HomeVideoLibrary.Core;
+using HomeVideoLibrary.Desktop;
 using HomeVideoLibrary.Desktop.Playback;
 using HomeVideoLibrary.Desktop.ViewModels;
 using HomeVideoLibrary.Desktop.ViewModels.VideoPage;
@@ -64,7 +65,7 @@ public sealed class TrashTests : IDisposable
         Assert.Null(await vm.Trash.MoveToTrashAsync(vm.Shelf.SelectedIds.ToArray()));
 
         var asked = Assert.Single(_interaction.Confirmations);
-        Assert.Equal("Move 1 video to Trash? under 0.01 GB moves to the Trash. To undo, restore from the Trash and import again; albums are not kept.",
+        Assert.Equal($"Move 1 video {PlatformText.ToTrash}? under 0.01 GB moves to {PlatformText.TheTrash}. To undo, restore from {PlatformText.TheTrash} and import again; albums are not kept.",
             asked.Message);
         Assert.Empty(vm.Jobs.Jobs);
         Assert.Empty(_trash.Moved);
@@ -88,16 +89,16 @@ public sealed class TrashTests : IDisposable
         await request.Completion;
 
         var asked = Assert.Single(_interaction.Confirmations);
-        Assert.StartsWith("Move 2 videos to Trash?", asked.Message);
+        Assert.StartsWith($"Move 2 videos {PlatformText.ToTrash}?", asked.Message);
         Assert.Equal(["first · under 0.01 GB · in Holidays", "second · under 0.01 GB"], asked.Details);
-        Assert.Equal("Move 2 videos to Trash", Assert.Single(vm.Jobs.Jobs).Title);
+        Assert.Equal($"Move 2 videos {PlatformText.ToTrash}", Assert.Single(vm.Jobs.Jobs).Title);
         Assert.Equal(JobState.Succeeded, request.Job.State);
         Assert.Equal([PathOf(vm, videos[0]), PathOf(vm, videos[1])], _trash.Moved);
         Assert.Equal([videos[2].Id], vm.Shelf.Tapes.Select(tape => tape.Id));
         Assert.Empty(vm.Shelf.SelectedIds);
         Assert.Empty(vm.Model.Snapshot.MembersOf(album.Id));
         Assert.Equal(videos[2].Id, focused?.Id);
-        Assert.Equal("Moved 2 videos to the Trash. To undo, restore from the Trash and import again; albums are not kept.", vm.Status);
+        Assert.Equal($"Moved 2 videos to {PlatformText.TheTrash}. To undo, restore from {PlatformText.TheTrash} and import again; albums are not kept.", vm.Status);
         Assert.False(vm.Trash.Holds(videos[0].Id));
     }
 
@@ -115,7 +116,7 @@ public sealed class TrashTests : IDisposable
         await vm.Trash.MoveSelectedToTrashCommand.ExecuteAsync();
         await vm.Jobs.WhenIdleAsync();
 
-        Assert.StartsWith("Move 1 video to Trash?", Assert.Single(_interaction.Confirmations).Message);
+        Assert.StartsWith($"Move 1 video {PlatformText.ToTrash}?", Assert.Single(_interaction.Confirmations).Message);
         Assert.Equal([PathOf(vm, videos[1])], _trash.Moved);
         vm.Shelf.SearchText = "";
         Assert.Equal([videos[0].Id, videos[2].Id], vm.Shelf.Tapes.Select(tape => tape.Id));
@@ -186,7 +187,7 @@ public sealed class TrashTests : IDisposable
         Assert.Equal(2, _interaction.Confirmations.Count);
         var permanent = _interaction.Confirmations[1];
         Assert.Equal("DELETE PERMANENTLY", permanent.Title);
-        Assert.StartsWith("2 videos cannot go to the Trash", permanent.Message);
+        Assert.StartsWith($"2 videos cannot go to {PlatformText.TheTrash}", permanent.Message);
         Assert.Equal(["second · under 0.01 GB", "third · under 0.01 GB"], permanent.Details);
         Assert.Equal([PathOf(vm, videos[0])], _trash.Moved.Select(path => path));
         Assert.False(File.Exists(deleted));
@@ -210,7 +211,7 @@ public sealed class TrashTests : IDisposable
         Assert.Equal(2, _interaction.Confirmations.Count);
         Assert.True(File.Exists(PathOf(vm, videos[0])));
         Assert.Single(vm.Shelf.Tapes);
-        Assert.Equal("“first” cannot go to the Trash on its drive.", vm.Status);
+        Assert.Equal($"“first” cannot go to {PlatformText.TheTrash} on its drive.", vm.Status);
     }
 
     [Fact]
@@ -233,7 +234,7 @@ public sealed class TrashTests : IDisposable
         await request!.Completion;
 
         Assert.Equal(2, _interaction.Confirmations.Count);
-        Assert.Equal("MOVE TO TRASH", _interaction.Confirmations[0].Title);
+        Assert.Equal(PlatformText.MoveToTrashKey, _interaction.Confirmations[0].Title);
         Assert.Single(vm.Jobs.Jobs, job => job.Title.StartsWith("Move", StringComparison.Ordinal));
         Assert.True(File.Exists(PathOf(vm, videos[0])));
         Assert.NotNull(vm.Model);
@@ -272,7 +273,7 @@ public sealed class TrashTests : IDisposable
         Assert.True(vm.Trash.Holds(videos[0].Id));
         await vm.OpenVideoAsync(vm.Model.Snapshot.Find(videos[0].Id) ?? throw new InvalidOperationException("removed too early"));
         Assert.Null(vm.Page);
-        Assert.Contains("being moved to the Trash", vm.Status);
+        Assert.Contains($"being moved to {PlatformText.TheTrash}", vm.Status);
         await request!.Completion;
         Assert.Null(vm.Model.Snapshot.Find(videos[0].Id));
     }
@@ -289,7 +290,7 @@ public sealed class TrashTests : IDisposable
         var reopening = vm.OpenVideoAsync(vm.Model.Snapshot.Find(videos[0].Id)!);
 
         Assert.True(reopening.IsCompleted);
-        Assert.Contains("being moved to the Trash", vm.Status);
+        Assert.Contains($"being moved to {PlatformText.TheTrash}", vm.Status);
         _playerClosing.SetResult();
         await (await trashing)!.Completion;
         Assert.Null(vm.Page);

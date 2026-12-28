@@ -65,7 +65,7 @@ public sealed class TrashKeyTests : IDisposable
         Press(window, PhysicalKey.Backspace, Command());
         Press(window, PhysicalKey.Delete, Command());
 
-        Assert.Equal(4, _interaction.Asked.Count(title => title == "MOVE TO TRASH"));
+        Assert.Equal(4, _interaction.Asked.Count(title => title == PlatformText.MoveToTrashKey));
         Assert.Equal(3, vm.Shelf.Tapes.Count);
     }
 
@@ -81,11 +81,11 @@ public sealed class TrashKeyTests : IDisposable
         list.ContainerFromIndex(0)!.Focus(NavigationMethod.Directional);
 
         Press(window, PhysicalKey.Backspace, Command());
-        Assert.Equal(["MOVE TO TRASH"], _interaction.Asked);
+        Assert.Equal([PlatformText.MoveToTrashKey], _interaction.Asked);
 
         Press(window, PhysicalKey.Delete);
         await WaitUntilAsync(() => vm.Model.Snapshot.MembersOf(album.Id).Count == 2);
-        Assert.Equal(["MOVE TO TRASH"], _interaction.Asked);
+        Assert.Equal([PlatformText.MoveToTrashKey], _interaction.Asked);
         Assert.Equal(3, vm.Model.Snapshot.Videos.Count);
     }
 

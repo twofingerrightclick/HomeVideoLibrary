@@ -1,0 +1,49 @@
+Home Video Library for Windows x64 (beta) - third-party components
+
+The app runs these programs and libraries as separate files. They are the
+publishers' own builds, unmodified.
+
+FFmpeg 9.0.2 (native\bin\ffmpeg.exe, ffprobe.exe)
+  Build:   gyan.dev "essentials" static build
+           https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2
+  Licence: GNU GPL version 3 or later (the build includes x264, x265 and other
+           libraries; FFmpeg\README.txt lists them and the configuration)
+  Source:  https://github.com/FFmpeg/FFmpeg/commit/946fcce07b
+  Hashes:  https://www.gyan.dev/ffmpeg/builds/
+
+MKVToolNix 103.0 (native\bin\mkvmerge.exe, mkvextract.exe, mkvpropedit.exe)
+  Build:   https://mkvtoolnix.download/windows/releases/103.0/
+  Licence: GNU GPL version 2 or later. It includes Qt, Boost, pugixml and
+           other libraries; their licences are in the MKVToolNix folder
+  Source:  https://mkvtoolnix.download/sources/
+  Hashes:  https://mkvtoolnix.download/windows/releases/103.0/sha256sums.txt
+
+LibVLC 3.0.24 (native\vlc)
+  Build:   VideoLAN.LibVLC.Windows 3.0.24
+           https://www.nuget.org/packages/VideoLAN.LibVLC.Windows/3.0.24
+  Licence: LibVLC and its core are GNU LGPL version 2.1 or later. The plugins
+           folder also has GPL and other third-party code, so do not treat
+           the whole folder as LGPL
+  Source:  https://download.videolan.org/pub/videolan/vlc/3.0.24/
+  Replace: to use your own LibVLC 3, set HOME_VIDEO_LIBRARY_LIBVLC to a folder
+           with libvlc.dll, libvlccore.dll and plugins
+
+OpenAL Soft 1.23.1 (soft_oal.dll)
+  Build:   https://github.com/kcat/openal-soft/releases/tag/1.23.1
+  Licence: GNU LGPL version 2 or later
+  Source:  the same page
+  Replace: put another build's soft_oal.dll in its place
+
+.NET runtime, Avalonia, LibVLCSharp, SQLite, Velopack and other NuGet packages
+  Exact versions, licence identifiers and the notices the packages carry are
+  in licenses\managed.
+
+The licence texts are in the licenses folder beside this file.
+licenses\native-manifest.json records each download's URL and SHA-256 and the
+SHA-256 of every native file.
+
+For maintainers: these notices, links and hashes are not a completed
+redistribution review. The GPL and LGPL also require offering the exact
+corresponding source, including build scripts and statically linked libraries,
+for as long as these builds are distributed. Links to upstream projects alone
+may not meet that.

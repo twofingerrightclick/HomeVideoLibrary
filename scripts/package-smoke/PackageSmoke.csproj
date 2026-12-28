@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built by smoke-test-macos-package.sh and smoke-test-windows-package.ps1, which pass the packaged app's folder (PackagedApp)
+       and its RuntimeIdentifier. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>PackageSmoke</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <UseAppHost>true</UseAppHost>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="HomeVideoLibrary" HintPath="$(PackagedApp)/HomeVideoLibrary.dll" />
+    <Reference Include="HomeVideoLibrary.Core" HintPath="$(PackagedApp)/HomeVideoLibrary.Core.dll" />
+    <Reference Include="HomeVideoLibrary.Infrastructure" HintPath="$(PackagedApp)/HomeVideoLibrary.Infrastructure.dll" />
+    <Reference Include="LibVLCSharp" HintPath="$(PackagedApp)/LibVLCSharp.dll" />
+  </ItemGroup>
+</Project>

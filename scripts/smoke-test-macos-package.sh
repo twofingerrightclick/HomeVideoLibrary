@@ -12,8 +12,8 @@ trap 'rm -rf -- "$scratch"' EXIT
 app="$scratch/Relocated Library.app"
 /usr/bin/ditto "$source_app" "$app"
 macos="$app/Contents/MacOS"
-dotnet build "$script_dir/macos-package-smoke/PackageSmoke.csproj" -c Release \
-  -p:BundleMacOS="$macos" -p:UseSharedCompilation=false -m:1 -nodeReuse:false -o "$scratch/harness"
+dotnet build "$script_dir/package-smoke/PackageSmoke.csproj" -c Release \
+  -r osx-arm64 -p:PackagedApp="$macos" -p:UseSharedCompilation=false -m:1 -nodeReuse:false -o "$scratch/harness"
 cp "$scratch/harness/PackageSmoke" "$scratch/harness/PackageSmoke.dll" "$macos/"
 # The harness uses exactly the app's runtime and dependency graph, not an installed .NET runtime.
 cp "$macos/HomeVideoLibrary.deps.json" "$macos/PackageSmoke.deps.json"

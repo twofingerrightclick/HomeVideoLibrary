@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:HomeVideoLibrary.UI.Controls"
+             xmlns:app="using:HomeVideoLibrary.Desktop"
              xmlns:views="using:HomeVideoLibrary.Desktop.Views"
              xmlns:vm="using:HomeVideoLibrary.Desktop.ViewModels.Editing"
              xmlns:jobs="using:HomeVideoLibrary.Desktop.ViewModels"
@@ -199,7 +200,7 @@
        <c:PlasticButton Classes="toolbar" Content="NONE" Command="{Binding ClearSourceSelectionCommand}"/>
        <c:PlasticButton Classes="toolbar destructive" Icon="{StaticResource Vcr.Icon.Trash}" Content="{Binding TrashSelectedLabel}"
                         Command="{Binding TrashSelectedCommand}"
-                        ToolTip.Tip="Move the checked original clips to the Trash (asks to confirm)"/>
+                        ToolTip.Tip="{x:Static app:PlatformText.MoveOriginalsTip}"/>
       </WrapPanel>
       <TextBlock Classes="meta" Text="{Binding OriginalsHelperText}" TextWrapping="Wrap"/>
       <ItemsControl ItemsSource="{Binding SourceCleanupRows}">

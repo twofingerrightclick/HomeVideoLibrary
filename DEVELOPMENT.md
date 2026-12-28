@@ -21,7 +21,7 @@ dotnet test HomeVideoLibrary.sln
 dotnet test tests/HomeVideoLibrary.Tests --filter FullyQualifiedName~ImportTests
 ```
 
-`HomeVideoLibrary.Tests` covers the services and view models, `HomeVideoLibrary.UI.Tests` the component library, and `HomeVideoLibrary.Desktop.UiTests` the app's views in a headless Avalonia session. The macOS-only test that drives the real Trash is skipped unless `HVL_REAL_TRASH=1`.
+`HomeVideoLibrary.Tests` covers the services and view models, `HomeVideoLibrary.UI.Tests` the component library, and `HomeVideoLibrary.Desktop.UiTests` the app's views in a headless Avalonia session. The tests that drive the real Trash (macOS) or Recycle Bin (Windows) are skipped unless `HVL_REAL_TRASH=1`.
 
 With no library open, the shelf offers two keys. **CREATE LIBRARY** asks where to put the library and creates a `HomeVideoLibrary` folder there, or uses the chosen folder itself when that is its name and it is empty. If the chosen folder already is or holds a library, it asks whether to open that one or create another beside it; a library, or its own `Videos` or `.cache` folder, can only be opened; an existing `HomeVideoLibrary` folder that is in use is left alone and the new library goes in `HomeVideoLibrary 2`. **OPEN LIBRARY** opens a library folder you choose. If the folder holds one library or is inside one, it offers to open that one; if it holds several, it names them; if there is none, it asks before creating one. With a library open, **OPEN…** and **CREATE NEW…** in **Settings** do the same, and the library you leave stays as it is. Then use **IMPORT VIDEOS** to copy media into it. The library reopens on the next launch; when its folder is unavailable (a disconnected drive, say) or it cannot open, the shelf names the folder and offers the same two keys. Sources remain untouched. Imports run as background jobs listed behind the **Activity** key at the bottom right, where each can be cancelled; a cancelled import keeps only previously completed files. Closing the window with jobs running asks whether to wait for them, cancel them, or keep the app open.
 
@@ -80,7 +80,7 @@ Packaged `osx-arm64` builds support GitHub Releases auto-updates via **Velopack*
 - `AppUpdater` checks GitHub Releases on the `osx-arm64` channel once silently at startup (only when running from a Velopack-packaged macOS ARM64 app) and exposes **Current version**, **CHECK FOR UPDATES**, and **DOWNLOAD & RESTART** in **Settings**.
 - **Avalonia + Velopack shutdown & threading nuance:** `UpdateManager.ApplyUpdatesAndRestart` exits the process immediately (`Environment.Exit(0)`), which bypasses Avalonia's desktop lifetime shutdown, native LibVLC teardown, hover-strip worker cleanup, and SQLite/library lock release. Instead, `AppUpdater` marshals its busy check and `MainWindowViewModel.RequestCloseAsync()` onto the UI thread (outside the updater lock), arms `UpdateManager.WaitExitThenApplyUpdates(..., silent: false, restart: true)` (which launches `UpdateMac` to wait up to 60 s for the current PID to exit), and then posts `desktop.Shutdown()` onto `Dispatcher.UIThread` so Avalonia, AppKit, and `desktop.Exit` clean up normally before `UpdateMac` swaps the `.app` and relaunches. Restarting is blocked while jobs, library refresh, or unsaved edits are active, and the pending/downloaded release is preserved for retry.
 - `scripts/package-macos-velopack.sh` invokes `scripts/package-macos.sh` to assemble and audit `Home Video Library.app` (including `Contents/Resources/Native`), verifies required files, and passes that `.app` bundle directly to `vpk pack --packId HomeVideoLibraryApp --channel osx-arm64 --runtime osx-arm64`. Because native tools rarely change between app updates, subsequent releases produce small delta `.nupkg` patches.
-- `.github/workflows/release-macos.yml` runs on `v*.*.*` tags or `workflow_dispatch` with parallel `test` (`macos-15` full test suite with Homebrew FFmpeg/MKVToolNix) and `build-macos` (`macos-15` Homebrew FFmpeg/MKVToolNix/VLC 3, macOS-specific media/LibVLC tests, Velopack delta download/pack, codesign verification, and smoke test) jobs, followed by a `publish` (`macos-15`) job that uploads to GitHub Releases only after both succeed. Every release requires `docs/releases/v<VERSION>.md` containing summary text followed by key bullet points (validated fail-fast by `scripts/validate-release-notes.py` and applied to the GitHub Release).
+- `.github/workflows/release-macos.yml` runs on `v*.*.*` tags or `workflow_dispatch` with a `version` job (resolves the version and validates its release notes) and parallel `test` (`macos-15` full test suite with Homebrew FFmpeg/MKVToolNix) and `build-macos` (`macos-15` Homebrew FFmpeg/MKVToolNix/VLC 3, macOS-specific media/LibVLC tests, Velopack delta download/pack, codesign verification, and smoke test) jobs, followed by a `publish` (`macos-15`) job that uploads to GitHub Releases only after both succeed. The same workflow then adds the [Windows](#windows-packaging) files. Every release requires `docs/releases/v<VERSION>.md` containing summary text followed by key bullet points (validated fail-fast by `scripts/validate-release-notes.py` and applied to the GitHub Release).
 
 ```sh
 dotnet tool install --global vpk --version 1.2.161 --allow-roll-forward
@@ -88,6 +88,36 @@ bash scripts/package-macos-velopack.sh 0.2.0
 ```
 
 Set `APPLE_SIGN_APP_IDENTITY`, `APPLE_SIGN_INSTALL_IDENTITY`, and `APPLE_NOTARY_PROFILE` when signing and notarizing a public release so Gatekeeper accepts downloaded updates automatically.
+
+## Windows packaging
+
+The Windows x64 beta is one `Setup.exe` with the app, .NET, FFmpeg, MKVToolNix and LibVLC. Users on 64-bit Windows 10 or 11 install nothing else. With the .NET 10 SDK, Python 3, Git, PowerShell 7.4 or later and `vpk` 1.2.161:
+
+```powershell
+dotnet tool install --global vpk --version 1.2.161 --allow-roll-forward
+./scripts/package-windows-velopack.ps1                 # Setup.exe, Portable.zip and the update feed
+./scripts/smoke-test-windows-package.ps1 -PortableZip artifacts/windows/velopack-releases/HomeVideoLibraryApp-win-x64-Portable.zip
+```
+
+The packaging script also runs with `pwsh` on macOS and Linux, where `vpk` cross-packs. That checks the layout, but only Windows can run the result. The version comes from `-Version`, `HVL_VERSION`, a tag on `HEAD`, or `VersionPrefix`, in that order.
+
+`scripts/prepare-windows-native.ps1` downloads the publishers' own builds from versioned URLs, checks each archive's SHA-256 before extracting it, and never runs them. Archives are cached in `artifacts/windows/downloads` and hashed again on every use. To update one, change its version, URL and hash in that script and in [the third-party notice](docs/windows-third-party.txt).
+
+| Installed under `%LocalAppData%\HomeVideoLibraryApp\current` | Contents |
+| --- | --- |
+| `HomeVideoLibrary.exe` and DLLs | Self-contained .NET publish output |
+| `native\bin` | `ffmpeg`, `ffprobe` (9.0.2), `mkvmerge`, `mkvextract`, `mkvpropedit` (103.0) |
+| `native\vlc` | LibVLC 3.0.24 and its plugins |
+| `soft_oal.dll` | OpenAL Soft 1.23.1; the NuGet package's build needs the Visual C++ runtime, this one does not |
+| `licenses`, `build-info.json` | Licence texts, notices and provenance; build identity |
+
+`MediaTools` uses `native\bin` before PATH. Playback honors `HOME_VIDEO_LIBRARY_LIBVLC`, then `native\vlc`, then an installed VLC. An update replaces the whole `current` folder, so the app never writes there: settings and logs are in `%LocalAppData%\HomeVideoLibrary`, and libraries are where the user put them. `app.manifest` must keep declaring Windows 10 support; without it Avalonia cannot create the window LibVLC draws into, and packaging fails if it is missing.
+
+`.github/workflows/windows-build.yml` runs all tests on Windows with the shipped tools, packages the app, runs the shared smoke harness (`scripts/package-smoke`) against the packed files, then installs, starts and uninstalls `Setup.exe`. Pull requests that touch the app or its packaging run it through `windows-pr.yml` and keep the installer as an artifact. Releases run it from `release-macos.yml`: after `publish` has created the release, `publish-windows` adds the `win-x64` files to it with `vpk upload github --merge`, leaving it published or draft as it was. If Windows fails, the macOS release still goes out; fix the cause and re-run the failed jobs. After adding files to a published release, the workflow redeploys the website. Each platform reads only its own update feed (`releases.osx-arm64.json`, `releases.win-x64.json`).
+
+`scripts/test-windows-installer.ps1` installs and removes the real app, so it refuses to run outside CI without `-Force`.
+
+Still open for the beta: the installer and app are **not code signed**, so SmartScreen warns; there is no Windows on ARM build; and, as on macOS, the notices are not a completed redistribution review (corresponding source for the GPL and LGPL components).
 
 ## The library
 

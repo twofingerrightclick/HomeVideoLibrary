@@ -9,9 +9,14 @@ public static class FileManager
     public static void Reveal(string path)
     {
         var start = OperatingSystem.IsMacOS() ? new ProcessStartInfo("open") { ArgumentList = { "-R", path } }
-            : OperatingSystem.IsWindows() ? new ProcessStartInfo("explorer.exe") { ArgumentList = { "/select," + path } }
+            : OperatingSystem.IsWindows() ? new ProcessStartInfo("explorer.exe") { Arguments = ExplorerSelection(path) }
             : new ProcessStartInfo("xdg-open") { ArgumentList = { Path.GetDirectoryName(path) ?? path } };
         start.UseShellExecute = false;
         using var process = Process.Start(start);
     }
+
+    /// <summary>Explorer parses its command line itself: only the path may be quoted. Quoting the whole argument, as
+    /// <see cref="ProcessStartInfo.ArgumentList"/> does for a path with spaces, opens the wrong folder. Windows paths cannot
+    /// contain quotes.</summary>
+    internal static string ExplorerSelection(string path) => $"/select,\"{path}\"";
 }

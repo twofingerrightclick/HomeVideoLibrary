@@ -28,6 +28,25 @@ public sealed class MediaToolsTests : IDisposable
     }
 
     [Fact]
+    public async Task TheInstalledWindowsAppFindsItsOwnToolsAndNamesThemWithoutTheirExtension()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var bin = Directory.CreateDirectory(Path.Combine(_root, "current app", "native", "bin")).FullName;
+        foreach (var name in new[] { "ffmpeg", "ffprobe", "mkvmerge", "mkvextract", "mkvpropedit" })
+            File.WriteAllText(Path.Combine(bin, name + ".exe"), "bundled fixture");
+
+        var tools = MediaTools.Discover(Path.Combine(_root, "current app"));
+
+        Assert.Equal(new MediaTools(Path.Combine(bin, "ffmpeg.exe"), Path.Combine(bin, "ffprobe.exe"))
+        {
+            MkvMerge = Path.Combine(bin, "mkvmerge.exe"),
+            MkvExtract = Path.Combine(bin, "mkvextract.exe"),
+            MkvPropEdit = Path.Combine(bin, "mkvpropedit.exe"),
+        }, tools);
+        Assert.Equal(["ffmpeg", "ffprobe", "mkvmerge", "mkvextract", "mkvpropedit"], await tools.FindUnavailableAsync());
+    }
+
+    [Fact]
     public void ASourceBuildRetainsInstalledToolDiscovery()
     {
         var tools = MediaTools.Discover(_root);

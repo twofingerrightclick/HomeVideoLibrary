@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:HomeVideoLibrary.UI.Controls"
+             xmlns:app="using:HomeVideoLibrary.Desktop"
              xmlns:ui="using:HomeVideoLibrary.UI"
              xmlns:core="using:HomeVideoLibrary.Core"
              xmlns:vp="using:HomeVideoLibrary.Desktop.ViewModels.VideoPage"
@@ -39,7 +40,7 @@
           <c:PlasticButton Classes="toolbar" Content="REVERT" Command="{Binding Details.RevertCommand}" ToolTip.Tip="Discard unsaved changes"/>
           <TextBlock Classes="legend" Text="{Binding SaveBlocker}" Foreground="{DynamicResource Vcr.Brush.Amber}" VerticalAlignment="Center"
                      TextWrapping="Wrap" MaxWidth="260" IsVisible="{Binding SaveBlocker, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-          <c:PlasticButton Classes="toolbar primary" Content="SAVE" Command="{Binding Details.SaveCommand}" ToolTip.Tip="Save changes into the video file (⌘S)"/>
+          <c:PlasticButton Classes="toolbar primary" Content="SAVE" Command="{Binding Details.SaveCommand}" ToolTip.Tip="{x:Static app:PlatformText.SaveTip}"/>
           <c:PlasticButton Classes="toolbar icon" Icon="{StaticResource Vcr.Icon.ChevronDown}" ToolTip.Tip="More">
             <c:PlasticButton.Flyout>
               <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -53,7 +54,7 @@
                   </MenuItem.ItemContainerTheme>
                 </MenuItem>
                 <MenuItem Header="Show file location" Command="{Binding RevealFileCommand}"/>
-                <MenuItem Header="Move to Trash" Command="{Binding MoveToTrashCommand}"
+                <MenuItem Header="{x:Static app:PlatformText.MoveToTrash}" Command="{Binding MoveToTrashCommand}"
                           IsVisible="{Binding MoveToTrashCommand, Converter={x:Static ObjectConverters.IsNotNull}}"/>
               </MenuFlyout>
             </c:PlasticButton.Flyout>

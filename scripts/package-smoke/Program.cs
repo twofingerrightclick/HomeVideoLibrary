@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -7,21 +8,24 @@ using HomeVideoLibrary.Desktop.Playback;
 using HomeVideoLibrary.Infrastructure;
 using LibVLCSharp.Shared;
 
-// Runs from a relocated COPY of the packaged MacOS directory, using its own .NET runtime.
+// Runs from a relocated COPY of the packaged app directory (macOS or Windows), using its own .NET runtime.
 internal static class Program
 {
     private static async Task Main(string[] args)
     {
         var root = args[0];
-        var nativeRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../Resources/Native"));
+        var nativeRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "native" : "../Resources/Native"))
+            + Path.DirectorySeparatorChar;
+        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         void Require(bool condition, string message)
         {
             if (!condition) throw new InvalidOperationException(message);
         }
-        Require(RuntimeEnvironment.GetRuntimeDirectory().TrimEnd('/') == AppContext.BaseDirectory.TrimEnd('/'), "The test did not load the packaged .NET runtime.");
+        Require(string.Equals(Path.TrimEndingDirectorySeparator(RuntimeEnvironment.GetRuntimeDirectory()),
+            Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), pathComparison), "The test did not load the packaged .NET runtime.");
         var tools = MediaTools.Discover();
         foreach (var tool in new[] { tools.Ffmpeg, tools.Ffprobe, tools.MkvMerge, tools.MkvExtract, tools.MkvPropEdit })
-            Require(tool.StartsWith(nativeRoot + "/bin/", StringComparison.Ordinal), "Discovered a non-bundled tool: " + tool);
+            Require(tool.StartsWith(nativeRoot + "bin" + Path.DirectorySeparatorChar, pathComparison), "Discovered a non-bundled tool: " + tool);
         Require((await tools.FindUnavailableAsync()).Count == 0, "A bundled tool failed its version probe.");
         var process = new MediaProcess();
         async Task<string> ToolAsync(string executable, params string[] arguments)
@@ -31,11 +35,11 @@ internal static class Program
             return result.StandardOutput;
         }
 
-        var source = Path.Combine(root, "generated source.mp4");
+        var source = Path.Combine(root, "Família – été ✓.mp4");
         await ToolAsync(tools.Ffmpeg, "-v", "error", "-n", "-f", "lavfi", "-i", "testsrc2=size=160x96:rate=24",
             "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", source);
         var sourceHash = SHA256.HashData(await File.ReadAllBytesAsync(source));
-        var catalog = new LibraryCatalog(new LibraryPaths(Path.Combine(root, "test library")));
+        var catalog = new LibraryCatalog(new LibraryPaths(Path.Combine(root, "test library – família")));
         await catalog.InitializeAsync();
         var import = await new VideoImporter(catalog, tools).ImportAsync(source);
         Require(import.Outcome == ImportOutcome.Imported, "MP4 import did not complete.");
@@ -50,7 +54,7 @@ internal static class Program
 
         var service = new MatroskaMetadataService(catalog, tools);
         var thumbnail = await service.CaptureThumbnailAsync(video, TimeSpan.FromSeconds(0.5));
-        var metadata = new VideoMetadata("Bundled tools ✓", "Description & memories", ["family", "package smoke"],
+        var metadata = new VideoMetadata("Bundled tools ✓ – Família", "Description & memories", ["family", "package smoke"],
             new DateTimeOffset(1997, 7, 3, 12, 0, 0, TimeSpan.Zero),
             [new VideoChapter(100, TimeSpan.Zero, "Arrival", "At home", ["hello"]),
                 new VideoChapter(200, TimeSpan.FromSeconds(1.25), "Cake", "Make a wish", ["birthday"])], [thumbnail]);
@@ -83,10 +87,11 @@ internal static class Program
             Require(player.Play(media), "LibVLC did not start playback.");
             await finished.Task.WaitAsync(TimeSpan.FromSeconds(20));
             Require(frameCount >= 48, $"Too few decoded frames: {frameCount}.");
-            var loaded = Enumerable.Range(0, checked((int)ImageCount())).Select(index => Marshal.PtrToStringUTF8(ImageName((uint)index))!)
-                .Where(name => name.Contains("libvlc", StringComparison.Ordinal) || name.Contains("_plugin.dylib", StringComparison.Ordinal)).ToArray();
-            Require(loaded.Any(name => Path.GetFileName(name).StartsWith("libvlc.", StringComparison.Ordinal)), "LibVLC was not found in dyld's loaded images: " + string.Join(", ", loaded));
-            Require(loaded.All(name => name.StartsWith(nativeRoot + "/", StringComparison.Ordinal)), "A non-bundled LibVLC/plugin was loaded: " + string.Join(", ", loaded));
+            var loaded = LoadedImages().Where(name => Path.GetFileName(name) is var file && !file.StartsWith("LibVLCSharp", StringComparison.Ordinal) &&
+                (file.StartsWith("libvlc", pathComparison) || Path.GetFileNameWithoutExtension(file).EndsWith("_plugin", pathComparison))).ToArray();
+            Require(loaded.Any(name => Path.GetFileName(name).StartsWith("libvlc.", pathComparison)), "LibVLC is not among the loaded images: " + string.Join(", ", loaded));
+            Require(loaded.Any(name => Path.GetFileNameWithoutExtension(name).EndsWith("_plugin", pathComparison)), "No LibVLC plugin was loaded.");
+            Require(loaded.All(name => name.StartsWith(nativeRoot, pathComparison)), "A non-bundled LibVLC/plugin was loaded: " + string.Join(", ", loaded));
             Console.WriteLine(JsonSerializer.Serialize(new { status = "passed", runtime = RuntimeEnvironment.GetRuntimeDirectory(),
                 localApplicationData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 tools, importedSeconds = video.Duration.TotalSeconds, metadata = "title, description, tags, recording date, chapters and JPEG round trip",
@@ -100,6 +105,15 @@ internal static class Program
             GC.KeepAlive(lockFrame);
             GC.KeepAlive(displayFrame);
         }
+    }
+
+    /// <summary>Every native image the operating system reports as loaded in this process.</summary>
+    private static string[] LoadedImages()
+    {
+        if (!OperatingSystem.IsWindows())
+            return Enumerable.Range(0, checked((int)ImageCount())).Select(index => Marshal.PtrToStringUTF8(ImageName((uint)index))!).ToArray();
+        using var process = Process.GetCurrentProcess();
+        return process.Modules.Cast<ProcessModule>().Select(module => module.FileName).ToArray();
     }
 
     [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "_dyld_image_count")]

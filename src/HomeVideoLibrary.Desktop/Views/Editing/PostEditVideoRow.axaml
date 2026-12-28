@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:HomeVideoLibrary.UI.Controls"
+             xmlns:app="using:HomeVideoLibrary.Desktop"
              xmlns:views="using:HomeVideoLibrary.Desktop.Views"
              xmlns:vm="using:HomeVideoLibrary.Desktop.ViewModels.Editing"
              x:Class="HomeVideoLibrary.Desktop.Views.Editing.PostEditVideoRow"
@@ -35,7 +36,7 @@
                      Text="{Binding RoleBadge}" VerticalAlignment="Center"/>
           <TextBlock Classes="meta" Text="{Binding DurationText}" VerticalAlignment="Center"/>
         </StackPanel>
-        <TextBlock Grid.Column="1" Classes="legend" Text="IN TRASH" VerticalAlignment="Center"
+        <TextBlock Grid.Column="1" Classes="legend" Text="{x:Static app:PlatformText.InTrashLegend}" VerticalAlignment="Center"
                    Foreground="{DynamicResource Vcr.Brush.Legend}" IsVisible="{Binding IsTrashed}"/>
       </Grid>
 
@@ -61,10 +62,10 @@
                          IsVisible="{Binding OpenCommand, Converter={x:Static ObjectConverters.IsNotNull}}"
                          ToolTip.Tip="Open this video on its own page"
                          AutomationProperties.Name="{Binding OpenButtonName}"/>
-        <c:PlasticButton Classes="toolbar" Icon="{StaticResource Vcr.Icon.Trash}" Content="TRASH"
+        <c:PlasticButton Classes="toolbar" Icon="{StaticResource Vcr.Icon.Trash}" Content="{x:Static app:PlatformText.TrashKey}"
                          Command="{Binding TrashCommand}"
                          IsVisible="{Binding TrashCommand, Converter={x:Static ObjectConverters.IsNotNull}}"
-                         ToolTip.Tip="Move this video to the Trash"
+                         ToolTip.Tip="{x:Static app:PlatformText.MoveVideoTip}"
                          AutomationProperties.Name="{Binding TrashButtonName}"/>
       </WrapPanel>
 

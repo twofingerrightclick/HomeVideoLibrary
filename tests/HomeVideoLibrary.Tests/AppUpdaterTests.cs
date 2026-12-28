@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using HomeVideoLibrary.Desktop.Updates;
 using HomeVideoLibrary.Desktop.ViewModels;
 using HomeVideoLibrary.Infrastructure;
@@ -12,6 +13,17 @@ public sealed class AppUpdaterTests
 {
     private static readonly Func<Task<string?>> NotBusy = () => Task.FromResult<string?>(null);
     private static readonly Action NoShutdown = () => { };
+
+    [Fact]
+    public void EachPackagedPlatformReadsOnlyItsOwnReleaseChannel()
+    {
+        var arm = RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
+        var x64 = RuntimeInformation.ProcessArchitecture == Architecture.X64;
+        Assert.Equal(OperatingSystem.IsMacOS() && arm ? "osx-arm64" : OperatingSystem.IsWindows() && x64 ? "win-x64" : null,
+            VelopackUpdateBackend.Channel);
+        // A test host is never an installed app, so constructing the real backend must quietly disable updates.
+        Assert.False(new VelopackUpdateBackend().IsInstalled);
+    }
 
     [Fact]
     public async Task NonInstalledUpdaterIsSilentlyDisabledAndNeverCallsBackend()
@@ -107,7 +119,7 @@ public sealed class AppUpdaterTests
 
         backend.OnCheck = _ => Task.FromException<AvailableUpdate?>(new HttpRequestException("Not found", null, HttpStatusCode.NotFound));
         await updater.CheckForUpdatesAsync();
-        Assert.Contains("no published macOS releases found yet", updater.GetSnapshot().StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("no published releases found yet", updater.GetSnapshot().StatusMessage, StringComparison.OrdinalIgnoreCase);
 
         backend.OnCheck = _ => Task.FromException<AvailableUpdate?>(new TaskCanceledException("Timed out"));
         await updater.CheckForUpdatesAsync();
