@@ -180,7 +180,7 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
             if (int.TryParse(line.Split(',')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)) required.Remove(index);
         });
         var intervals = $"{MediaProbe.Seconds(timeline.StartTime)}%+{MediaProbe.Seconds(PacketWindow)}," +
-            $"{MediaProbe.Seconds(Max(timeline.StartTime, timeline.ContainerEnd - PacketWindow))}%";
+            MediaProbe.IntervalToEnd(Max(timeline.StartTime, timeline.ContainerEnd - PacketWindow));
         await process.RunAsync(tools.Ffprobe, ["-v", "error", "-read_intervals", intervals, "-show_entries", "packet=stream_index",
             "-of", "csv=p=0", path], TimeSpan.FromMinutes(5), cancellationToken, lines.Append);
         lines.Append("\n");
