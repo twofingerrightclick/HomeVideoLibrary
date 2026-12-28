@@ -22,6 +22,8 @@ internal sealed record MkvTrack(int Id, string Type, string Codec, string CodecI
         ("max_content_light", "--max-content-light"), ("max_frame_light", "--max-frame-light"),
         ("chromaticity_coordinates", "--chromaticity-coordinates"), ("white_color_coordinates", "--white-colour-coordinates"),
         ("max_luminance", "--max-luminance"), ("min_luminance", "--min-luminance"),
+        ("projection_type", "--projection-type"), ("projection_private", "--projection-private"), ("projection_pose_yaw", "--projection-pose-yaw"),
+        ("projection_pose_pitch", "--projection-pose-pitch"), ("projection_pose_roll", "--projection-pose-roll"),
     ];
 
     private static readonly (string Property, string Option)[] Flags =
@@ -30,6 +32,10 @@ internal sealed record MkvTrack(int Id, string Type, string Codec, string CodecI
     public string Name => Properties.GetValueOrDefault("track_name", "");
     public int IndexEntries => int.TryParse(Properties.GetValueOrDefault("num_index_entries"), out var entries) ? entries : 0;
 
+    /// <summary>How players turn the picture, in whole degrees from 0 to 359; phones record upright video this way.</summary>
+    public int Rotation => double.TryParse(Properties.GetValueOrDefault("projection_pose_roll"), NumberStyles.Float, CultureInfo.InvariantCulture, out var roll)
+        ? ((int)Math.Round(roll) % 360 + 360) % 360 : 0;
+
     /// <summary>Codec, codec configuration and frame or sample format: what mkvmerge needs to be equal to append
     /// this track to another cleanly. Frame durations may differ; Matroska stores a timestamp per frame.</summary>
     public string AppendSignature => string.Join('|', Type, CodecId, CodecPrivate, PixelDimensions,
@@ -37,7 +43,7 @@ internal sealed record MkvTrack(int Id, string Type, string Codec, string CodecI
         BitsPerSample.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The part of <see cref="AppendSignature"/> no muxer can reconcile; tracks that differ here are never appended.</summary>
-    public string FormatSignature => string.Join('|', Type, CodecId, PixelDimensions,
+    public string FormatSignature => string.Join('|', Type, CodecId, PixelDimensions, Rotation,
         SamplingFrequency.ToString(CultureInfo.InvariantCulture), Channels.ToString(CultureInfo.InvariantCulture));
 
     public ExpectedTrack Expected => new(Type, Codec, Language);
@@ -48,7 +54,7 @@ internal sealed record MkvTrack(int Id, string Type, string Codec, string CodecI
     {
         var id = trackId.ToString(CultureInfo.InvariantCulture);
         yield return "--language";
-        yield return $"{id}:{Language}";
+        yield return $"{id}:{Properties.GetValueOrDefault("language_ietf", Language)}";
         foreach (var (property, option) in Flags)
             if (Properties.TryGetValue(property, out var flag))
             {
@@ -105,11 +111,12 @@ internal sealed record MkvInfo(TimeSpan Duration, IReadOnlyList<MkvTrack> Tracks
                     JsonValueKind.String => property.Value.GetString() ?? "",
                     JsonValueKind.True => "true",
                     JsonValueKind.False => "false",
-                    JsonValueKind.Number => property.Value.GetRawText(),
+                    // Without an exponent, which mkvmerge's options do not accept.
+                    JsonValueKind.Number => property.Value.TryGetDecimal(out var number) ? number.ToString(CultureInfo.InvariantCulture) : property.Value.GetRawText(),
                     _ => "",
                 };
         string Text(string name) => properties.GetValueOrDefault(name, "");
-        long Number(string name) => long.TryParse(Text(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : 0;
+        long Number(string name) => long.TryParse(Text(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
         return new MkvTrack(track.GetProperty("id").GetInt32(), track.GetProperty("type").GetString() ?? "", track.GetProperty("codec").GetString() ?? "",
             Text("codec_id"), Text("codec_private_data"), Text("pixel_dimensions"), Number("default_duration"),
             double.TryParse(Text("audio_sampling_frequency"), NumberStyles.Float, CultureInfo.InvariantCulture, out var hertz) ? hertz : 0,
@@ -160,6 +167,8 @@ internal sealed record EditSource(string Path, MkvInfo Mkv, VideoStreamInfo Vide
 {
     public MkvTrack VideoTrack => Mkv.Tracks.First(track => track.Type == "video");
     public IReadOnlyList<MkvTrack> AudioTracks => Mkv.Tracks.Where(track => track.Type == "audio").ToArray();
+    /// <summary>mkvmerge can neither split nor append FLAC sound, which imports make of uncompressed sound.</summary>
+    public bool HasFlacSound => AudioTracks.Any(track => track.CodecId == "A_FLAC");
     public TimeSpan VideoEnd => Timeline.VideoEnd;
     public TimeSpan FrameDuration => VideoTrack.DefaultDurationNanoseconds > 0
         ? TimeSpan.FromTicks(VideoTrack.DefaultDurationNanoseconds / 100) : Timeline.FrameDuration;
@@ -168,6 +177,11 @@ internal sealed record EditSource(string Path, MkvInfo Mkv, VideoStreamInfo Vide
     /// the last frame means "to the end".</summary>
     /// <exception cref="ClipRangeException">The range cannot be kept.</exception>
     public (TimeSpan Start, TimeSpan End) ResolveRange(TimeSpan start, TimeSpan end) => ClipRange.Validate(start, end, VideoEnd);
+
+    /// <summary>The ranges left when [<paramref name="start"/>, <paramref name="end"/>) is removed, one or two, in order.</summary>
+    /// <exception cref="ClipRangeException">The range cannot be removed.</exception>
+    public IReadOnlyList<(TimeSpan Start, TimeSpan End)> ResolveRemoval(TimeSpan start, TimeSpan end) =>
+        ClipRange.ValidateRemoval(start, end, Timeline.StartTime, VideoEnd);
 }
 
 /// <summary>Reads what editing needs to know about library MKVs. Source probes are cached per file content.</summary>
@@ -244,7 +258,8 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
     public async Task<IReadOnlyList<VideoPacket>> ReadPacketsAsync(string path, TimeSpan from, TimeSpan? length, CancellationToken cancellationToken)
     {
         var start = from < TimeSpan.Zero ? TimeSpan.Zero : from;
-        var interval = Seconds(start) + "%" + (length is { } span ? "+" + Seconds(span) : "");
+        // An absolute end: ffprobe counts a relative one from the keyframe it seeks back to, which can be long before the start.
+        var interval = Seconds(start) + "%" + (length is { } span ? Seconds(from + span) : "");
         var packets = new List<VideoPacket>();
         var lines = new LineSplitter(line =>
         {

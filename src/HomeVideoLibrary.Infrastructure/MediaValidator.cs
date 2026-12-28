@@ -124,8 +124,8 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
     }
 
     /// <summary>Checks the container's timestamps around a join the way Matroska defines them: within each video and audio
-    /// track no two frames share a presentation time, and decode times, where the container has them, never go backwards. Frame
-    /// spacing may change at the join; Matroska stores a timestamp per block, so variable frame rates are valid.</summary>
+    /// track no two frames share a presentation time, and sound never goes backwards. Frame spacing may change
+    /// at the join; Matroska stores a timestamp per block, so variable frame rates are valid.</summary>
     private async Task EnsureTimestampsOrderedAsync(string path, TimeSpan position, CancellationToken cancellationToken)
     {
         var start = position - BoundaryRadius < TimeSpan.Zero ? TimeSpan.Zero : position - BoundaryRadius;
@@ -135,10 +135,11 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
         var lines = new LineSplitter(line =>
         {
             var fields = line.Split(',');
-            if (problem is not null || fields.Length < 3 || !int.TryParse(fields[0], CultureInfo.InvariantCulture, out var stream)) return;
-            if (TryTicks(fields[1], out var pts) && !(presented.TryGetValue(stream, out var seen) ? seen : presented[stream] = []).Add(pts))
+            if (problem is not null || fields.Length < 4 || !int.TryParse(fields[1], CultureInfo.InvariantCulture, out var stream)) return;
+            if (TryTicks(fields[2], out var pts) && !(presented.TryGetValue(stream, out var seen) ? seen : presented[stream] = []).Add(pts))
                 problem = $"two frames of stream {stream} share the time {Timecode.Format(TimeSpan.FromTicks(pts))}";
-            if (TryTicks(fields[2], out var dts))
+            // Matroska stores no decode times; ffprobe guesses a video's, and guesses wrong after a seek when it has B-frames.
+            if (fields[0] == "audio" && TryTicks(fields[3], out var dts))
             {
                 if (lastDecode.TryGetValue(stream, out var previous) && dts < previous)
                     problem = $"stream {stream}'s decode times go backwards at {Timecode.Format(TimeSpan.FromTicks(dts))}";
@@ -149,8 +150,8 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
         foreach (var type in new[] { "v", "a" })
         {
             await process.RunAsync(tools.Ffprobe, ["-v", "error", "-select_streams", type,
-                "-read_intervals", $"{MediaProbe.Seconds(start)}%+{MediaProbe.Seconds(BoundaryRadius * 2)}",
-                "-show_entries", "packet=stream_index,pts_time,dts_time", "-of", "csv=p=0", path], TimeSpan.FromMinutes(5), cancellationToken, lines.Append);
+                "-read_intervals", $"{MediaProbe.Seconds(start)}%{MediaProbe.Seconds(position + BoundaryRadius)}",
+                "-show_entries", "packet=codec_type,stream_index,pts_time,dts_time", "-of", "csv=p=0", path], TimeSpan.FromMinutes(5), cancellationToken, lines.Append);
             lines.Append("\n");
         }
         if (problem is not null)

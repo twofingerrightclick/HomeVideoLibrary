@@ -32,6 +32,7 @@ public sealed class PlanReadout(TimeProvider time) : ViewModelBase, IDisposable
         private set
         {
             if (!SetProperty(ref _state, value)) return;
+            OnPropertyChanged(nameof(IsIdle));
             OnPropertyChanged(nameof(IsReady));
             OnPropertyChanged(nameof(IsPlanning));
             OnPropertyChanged(nameof(IsFailed));
@@ -43,6 +44,7 @@ public sealed class PlanReadout(TimeProvider time) : ViewModelBase, IDisposable
         }
     }
 
+    public bool IsIdle => State is PlanState.Idle;
     public bool IsReady => State is PlanState.Ready;
     public bool IsPlanning => State is PlanState.Planning;
     public bool IsFailed => State is PlanState.Failed;

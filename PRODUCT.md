@@ -27,7 +27,7 @@ Import home videos into a chosen library folder, browse them as a chronological 
 - SQLite holds video paths and album membership. Search across titles, descriptions, chapters, and tags runs in memory over a model read from the MKVs, so it can always be rebuilt.
 - Playback includes seeking, a collapsible right inspector, chapter navigation, and C/M shortcuts to add chapters and moments.
 - Albums support multi-selection, drag-and-drop, and adding videos that are not already members.
-- Secondary editing supports trim, merge, split into two clips, and saving outputs as new videos. Cuts and joins copy the streams where they can (the button reads SAVE) and re-encode only when they must (RENDER). Edits run as background jobs, so the app stays usable.
+- Secondary editing supports trim, removing a range, merge, split into two clips, and saving outputs as new videos. Cuts and joins copy the streams where they can (the button reads SAVE) and re-encode only when they must (RENDER). Edits run as background jobs, so the app stays usable.
 - Deleting a video moves its MKV to the operating system's Trash and then forgets it, never the reverse, and only after the user confirms. Restoring it means importing it again from the Trash; its album memberships are not kept. A drive without a Trash gets a second, explicit "delete permanently" question for those videos only. A video whose file is missing can only be removed from the library (its row), never "trashed".
 - Implementation proceeds in sequential agent stages. Terra reviews bugs after every stage; the original implementer fixes findings. Tests are limited to changed behavior.
 

@@ -24,6 +24,8 @@
       <StackPanel Spacing="10">
         <TextBlock Classes="gallery-note" Text="RangeStart / RangeEnd — trim in and out points"/>
         <c:ScrubBar x:Name="RangeBar" Width="1000" HorizontalAlignment="Left"/>
+        <TextBlock Classes="gallery-note" Text="Range to remove — struck out between red handles"/>
+        <c:ScrubBar x:Name="RemovedBar" Width="1000" HorizontalAlignment="Left" IsRangeRemoved="True" IsRangeEditable="True"/>
       </StackPanel>
     </Border>
 

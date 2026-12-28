@@ -23,7 +23,7 @@ public sealed record VideoPageDependencies
     public required VideoPageSession Session { get; init; }
     /// <summary>Runs an action on the UI thread later.</summary>
     public required Action<Action> Post { get; init; }
-    /// <summary>Trim and split for the EDIT tab, as render jobs that outlive the page; null when the editing tools are
+    /// <summary>Clip edits for the EDIT tab, as render jobs that outlive the page; null when the editing tools are
     /// missing.</summary>
     public ClipEdits? Edits { get; init; }
     /// <summary>The app's background jobs; while one reads this video, the page cannot save over it.</summary>
@@ -147,7 +147,7 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
     public ScrubPreviewViewModel Preview { get; }
     public FullscreenViewModel Fullscreen { get; }
 
-    /// <summary>The EDIT tab: trim to the in/out range or split at the playhead; null when the editing tools are missing.</summary>
+    /// <summary>The EDIT tab: keep or remove the in/out range, or split at the playhead; null when the editing tools are missing.</summary>
     public TrimPanelViewModel? Edit { get; }
 
     /// <summary>Why SAVE is unavailable even with changes: an edit job is reading this video's file. Null otherwise.</summary>
@@ -232,9 +232,13 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
     /// <summary>Hover frame preview for the scrub bar: uses the previewed copy's own frames when previewing an output.</summary>
     public Avalonia.Media.IImage? ScrubHoverPreview => (IsPreviewingOutput ? _outputPreview : Preview)?.Image;
 
-    public TimeSpan? ScrubRangeStart => IsPreviewingOutput ? null : Edit?.RangeStart;
-    public TimeSpan? ScrubRangeEnd => IsPreviewingOutput ? null : Edit?.RangeEnd;
+    /// <summary>The EDIT tab's in/out range, while its mode uses one.</summary>
+    public TimeSpan? ScrubRangeStart => ShowsScrubRange ? Edit?.RangeStart : null;
+    public TimeSpan? ScrubRangeEnd => ShowsScrubRange ? Edit?.RangeEnd : null;
+    public bool IsScrubRangeRemoved => Edit?.IsRemoveMode == true;
     public bool IsScrubRangeEditable => !IsPreviewingOutput && Edit?.IsRangeEditable == true;
+
+    private bool ShowsScrubRange => !IsPreviewingOutput && Edit?.IsRangeMode == true;
 
     public string DisplayTitle => string.IsNullOrWhiteSpace(Details.Title) ? Details.TitleWatermark : Details.Title;
 
@@ -305,7 +309,7 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
     public RelayCommand AddChapterCommand { get; }
     public RelayCommand AddMomentCommand { get; }
 
-    /// <summary>Sets the trim's in point (I) or out point (O) at the playhead from anywhere on the page, and shows it in
+    /// <summary>Sets the in point (I) or out point (O) at the playhead from anywhere on the page, and shows it in
     /// the EDIT tab.</summary>
     public RelayCommand MarkInCommand { get; }
     public RelayCommand MarkOutCommand { get; }
@@ -443,6 +447,11 @@ public sealed class VideoPageViewModel : PageViewModel, IEditHost
                 OnPropertyChanged(nameof(ScrubRangeStart));
                 break;
             case nameof(TrimPanelViewModel.RangeEnd):
+                OnPropertyChanged(nameof(ScrubRangeEnd));
+                break;
+            case nameof(TrimPanelViewModel.Mode):
+                OnPropertyChanged(nameof(IsScrubRangeRemoved));
+                OnPropertyChanged(nameof(ScrubRangeStart));
                 OnPropertyChanged(nameof(ScrubRangeEnd));
                 break;
             case nameof(TrimPanelViewModel.IsRangeEditable):

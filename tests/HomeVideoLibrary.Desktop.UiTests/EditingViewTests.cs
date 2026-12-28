@@ -1,3 +1,5 @@
+using Avalonia.Media;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -93,6 +95,38 @@ public sealed class EditingViewTests
         Assert.Equal((TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(40)), (bar.RangeStart, bar.RangeEnd));
         var tab = host.GetVisualDescendants().OfType<EditTab>().Single();
         Assert.Same(page.Edit, tab.DataContext);
+    }
+
+    [AvaloniaFact]
+    public void Mode_cards_switch_the_edit_and_a_removed_range_is_struck_out_on_the_scrub_bar()
+    {
+        var (window, host) = VideoPageFixture.Window();
+        var page = VideoPageFixture.Page();
+        VideoPageFixture.Show(host, page);
+        page.ShowTab(InspectorTab.Edit);
+        page.Edit!.InText = "12";
+        page.Edit.OutText = "40";
+        Dispatcher.UIThread.RunJobs();
+        var bar = host.GetVisualDescendants().OfType<ScrubBar>().Single();
+        var cards = host.GetVisualDescendants().OfType<LatchButton>().Where(key => key.Classes.Contains("card")).ToArray();
+        Assert.Equal([true, false, false], cards.Select(card => card.IsChecked == true));
+        var captions = cards.Select(card => card.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Classes.Contains("caption"))).ToArray();
+        Assert.All(captions, caption => Assert.Equal(TextWrapping.Wrap, caption.TextWrapping));
+        Assert.NotEqual(captions[0].Foreground, captions[1].Foreground);
+
+        var center = cards[1].TranslatePoint(new Point(cards[1].Bounds.Width / 2, cards[1].Bounds.Height / 2), window)!.Value;
+        window.MouseDown(center, MouseButton.Left);
+        window.MouseUp(center, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal([false, true, false], cards.Select(card => card.IsChecked == true));
+        Assert.True(bar.IsRangeRemoved);
+        Assert.Contains(":range-removed", bar.Classes);
+        Assert.Equal((TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(40)), (bar.RangeStart, bar.RangeEnd));
+
+        page.Edit.IsSplitMode = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(bar.RangeStart);
+        Assert.False(host.GetVisualDescendants().OfType<TextBox>().First(box => box.Name == "InField").IsEffectivelyVisible);
     }
 
     private static (Window Window, ListBox List) Show(MergePageViewModel page)

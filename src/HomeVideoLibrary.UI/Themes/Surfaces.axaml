@@ -43,6 +43,17 @@
     <Setter Property="Foreground" Value="{DynamicResource Vcr.Brush.Legend.Dim}"/>
   </Style>
 
+  <!-- What a mode card (LatchButton.card) does, under its name. -->
+  <Style Selector="c|LatchButton.card TextBlock.caption">
+    <Setter Property="FontSize" Value="{DynamicResource Vcr.FontSize.Legend}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Vcr.Brush.Legend.Dim}"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="TextAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="c|LatchButton.card:checked TextBlock.caption">
+    <Setter Property="Foreground" Value="{DynamicResource Vcr.Brush.Legend.OnCap}"/>
+  </Style>
+
   <!-- Panel and page titles in the legend face. -->
   <Style Selector="TextBlock.title">
     <Setter Property="FontFamily" Value="{DynamicResource Vcr.Font.Legend}"/>

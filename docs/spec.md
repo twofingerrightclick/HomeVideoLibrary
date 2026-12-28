@@ -49,7 +49,7 @@ Each implementation stage is assigned sequentially to one agent. Astra owns the 
 
 ## Secondary video editing
 
-- Trim and split an open video from its EDIT tab; multiselect clips to merge them on a Merge page in a clear order.
+- Trim, remove a part of, or split an open video from its EDIT tab; multiselect clips to merge them on a Merge page in a clear order.
 - Preserve originals and write new MKV outputs, copying streams wherever possible. The commit button reads SAVE for a copy and RENDER when a picture must be re-encoded, and an info popover explains why. Validate inputs and show the plan before expensive work.
 - Run edits as background jobs in an activity drawer, queued one at a time, so the app stays usable.
 

@@ -31,5 +31,23 @@ public static class ClipRange
     public static (TimeSpan Start, TimeSpan End) Validate(TimeSpan start, TimeSpan end, TimeSpan length) =>
         Problem(start, end, length) is { } problem ? throw new ClipRangeException(problem) : (start, Resolve(end, length));
 
+    /// <summary>Why [<paramref name="start"/>, <paramref name="end"/>) cannot be removed from a video that runs from
+    /// <paramref name="origin"/> to <paramref name="length"/>, or null when it can.</summary>
+    public static string? RemovalProblem(TimeSpan start, TimeSpan end, TimeSpan origin, TimeSpan length) => Problem(start, end, length) ??
+        (Remaining(start, Resolve(end, length), origin, length).Count == 0 ? "That would remove the whole video. Leave some of it outside the in and out points." : null);
+
+    /// <summary>What is left of a video that runs from <paramref name="origin"/> to <paramref name="length"/> without
+    /// [<paramref name="start"/>, <paramref name="end"/>), in order: the part before it, the part after it, or both. A
+    /// leftover shorter than <see cref="MinimumLength"/> is a stray frame or two at the edge and goes with the range.</summary>
+    /// <exception cref="ClipRangeException">The range cannot be removed; see <see cref="RemovalProblem"/>.</exception>
+    public static IReadOnlyList<(TimeSpan Start, TimeSpan End)> ValidateRemoval(TimeSpan start, TimeSpan end, TimeSpan origin, TimeSpan length)
+    {
+        if (RemovalProblem(start, end, origin, length) is { } problem) throw new ClipRangeException(problem);
+        return Remaining(start, Resolve(end, length), origin, length);
+    }
+
+    private static IReadOnlyList<(TimeSpan Start, TimeSpan End)> Remaining(TimeSpan start, TimeSpan end, TimeSpan origin, TimeSpan length) =>
+        new[] { (Start: origin, End: start), (Start: end, End: length) }.Where(range => range.End - range.Start >= MinimumLength).ToArray();
+
     private static TimeSpan Resolve(TimeSpan end, TimeSpan length) => end >= length - Epsilon ? length : end;
 }

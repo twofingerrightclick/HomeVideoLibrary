@@ -36,10 +36,22 @@ internal static class VideoEncoding
     /// <summary>The raw (Annex-B) bitstream filter and format for codecs whose pieces can be joined by concatenation.</summary>
     public static (string Filter, string Format)? AnnexB(string codecName) => codecName switch
     {
-        "h264" => ("h264_mp4toannexb", "h264"),
+        // The first filter writes parameter sets before IDR frames only, and an open-GOP piece starts with another keyframe.
+        "h264" => ("h264_mp4toannexb,dump_extra=freq=keyframe", "h264"),
         "hevc" => ("hevc_mp4toannexb", "hevc"),
         _ => null,
     };
+
+    /// <summary>The mkvmerge input that reads <paramref name="pieces"/>, raw (Annex-B) files, as one stream. An access unit
+    /// delimiter goes between H.264 pieces: two IDR frames in a row may carry the same ids, and mkvmerge would take a
+    /// piece of one frame and the first frame after it for one picture. HEVC pieces are kept apart by an end of sequence,
+    /// without which a decoder takes an open-GOP keyframe for a continuation and discards the pictures after it.</summary>
+    public static async Task<IReadOnlyList<string>> JoinRawAsync(string codecName, IReadOnlyList<string> pieces, string scratch, CancellationToken cancellationToken)
+    {
+        var delimiter = Path.Combine(scratch, "delimiter." + codecName);
+        await File.WriteAllBytesAsync(delimiter, codecName == "h264" ? [0, 0, 0, 1, 0x09, 0xF0] : [0, 0, 0, 1, 0x48, 0x01], cancellationToken);
+        return ["(", .. pieces.SelectMany((piece, index) => index == 0 ? [piece] : new[] { delimiter, piece }), ")"];
+    }
 
     /// <summary>libx264 or libx265 arguments matching <paramref name="video"/>'s profile, level, pixel format and colour,
     /// so a re-encoded piece can sit between copied ones. Null when the profile has no encoder equivalent.</summary>
@@ -108,7 +120,7 @@ internal static class VideoEncoding
         "A_AAC" or "A_AAC/MPEG4/LC" or "A_AAC/MPEG2/LC" => ["aac", "-b:a", "192k"],
         "A_AC3" => ["ac3", "-b:a", "384k"],
         "A_EAC3" => ["eac3", "-b:a", "384k"],
-        "A_FLAC" => ["flac"],
+        "A_FLAC" => ["flac", .. FlacFormat(track)],
         "A_OPUS" => ["libopus", "-b:a", "160k"],
         "A_VORBIS" => ["libvorbis", "-q:a", "6"],
         "A_MPEG/L3" => ["libmp3lame", "-b:a", "256k"],
@@ -117,11 +129,23 @@ internal static class VideoEncoding
         "A_PCM/INT/BIG" => [track.BitsPerSample switch { 24 => "pcm_s24be", 32 => "pcm_s32be", _ => "pcm_s16be" }],
         _ => null,
     };
+
+    /// <summary>The bit depth and block size of <paramref name="track"/>'s FLAC header, which describes the whole joined track.</summary>
+    private static IEnumerable<string> FlacFormat(MkvTrack track)
+    {
+        yield return "-sample_fmt:a";
+        yield return track.BitsPerSample is > 0 and <= 16 ? "s16" : "s32";
+        // "fLaC", a four-byte block header, then the smallest and largest block sizes, in hexadecimal.
+        if (track.CodecPrivate.Length < 24 || !int.TryParse(track.CodecPrivate.AsSpan(20, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var blockSize)) yield break;
+        yield return "-frame_size:a";
+        yield return blockSize.ToString(CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>The video that clips which cannot be copied into a merge are re-encoded to.</summary>
+/// <param name="Rotation">How players turn the joined video, in degrees; re-encoded clips are turned the other way to stay upright.</param>
 internal sealed record VideoTarget(string CodecName, int Width, int Height, string SampleAspectRatio, string FrameRate,
-    string PixelFormat, VideoStreamInfo Colour, TimeSpan FrameDuration)
+    string PixelFormat, VideoStreamInfo Colour, TimeSpan FrameDuration, int Rotation)
 {
     /// <summary>"tff" or "bff" when the copied clips are interlaced, so re-encoded clips match them; null for progressive.</summary>
     public string? Interlaced => Colour.FieldOrder switch { "tt" or "tb" => "tff", "bb" or "bt" => "bff", _ => null };
@@ -133,11 +157,15 @@ internal sealed record VideoTarget(string CodecName, int Width, int Height, stri
     {
         get
         {
-            var sar = SampleAspectRatio.Replace(':', '/');
+            // ffmpeg hands the filter an upright picture, which is fitted to the upright frame and then turned like the copied clips.
+            var turn = Rotation switch { 90 => ",transpose=clock", 180 => ",hflip,vflip", 270 => ",transpose=cclock", _ => "" };
+            var isSideways = Rotation is 90 or 270;
+            var (width, height) = isSideways ? (Height, Width) : (Width, Height);
+            var sar = string.Join('/', isSideways ? SampleAspectRatio.Split(':').Reverse() : SampleAspectRatio.Split(':'));
             return (Interlaced is null ? "yadif=deint=interlaced," : "") +
                 $"scale=w='max(2,trunc(iw*sar/({sar})/2)*2)':h='max(2,trunc(ih/2)*2)':interl={(Interlaced is null ? 0 : 1)},setsar={sar}," +
-                $"scale=w='min(iw,{Width})':h='min(ih,{Height})':force_original_aspect_ratio=decrease:force_divisible_by=2," +
-                $"pad={Width}:{Height}:(ow-iw)/2:(oh-ih)/2,setsar={sar},fps={FrameRate}" +
+                $"scale=w='min(iw,{width})':h='min(ih,{height})':force_original_aspect_ratio=decrease:force_divisible_by=2," +
+                $"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar={sar}{turn},fps={FrameRate}" +
                 (Interlaced is { } order ? $",setfield={order}" : "");
         }
     }

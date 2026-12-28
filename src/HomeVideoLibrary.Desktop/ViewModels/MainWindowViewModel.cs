@@ -114,7 +114,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         PlaySelectedCommand = new AsyncCommand(_ => FirstSelected() is { } record ? OpenVideoAsync(record) : Task.CompletedTask,
             () => Shelf.HasSelection, context: "Open video");
         TrimSelectedCommand = new AsyncCommand(_ => FirstSelected() is { } record ? OpenVideoAsync(record, tab: InspectorTab.Edit) : Task.CompletedTask,
-            () => Shelf.SelectedCount == 1 && CanEditClips, context: "Trim or split");
+            () => Shelf.SelectedCount == 1 && CanEditClips, context: "Edit video");
         MergeSelectedCommand = new AsyncCommand(_ => OpenMergeAsync(), () => Shelf.SelectedCount >= 2 && CanEditClips, context: "Merge");
         DeleteSelectedCommand = new RelayCommand(() => DeleteTarget?.Execute(null), () => DeleteTarget?.CanExecute(null) == true);
         BackCommand = new AsyncCommand(_ => NavigateAsync(() => null), () => Page is not null, context: "Back to library");

@@ -31,7 +31,7 @@ public sealed class EditPlanningTests
         // Keyframes every 2 s; 2.4..3.6 falls inside one group of pictures.
         var packets = Enumerable.Range(0, 100).Select(frame => new VideoPacket(TimeSpan.FromMilliseconds(frame * 100), frame % 20 == 0)).ToArray();
 
-        var plan = CutPlanner.PlanPreciseTrim(packets, packets, TimeSpan.FromSeconds(2.4), TimeSpan.FromSeconds(3.6), Ten).ToPublic();
+        var plan = CutPlanner.PlanPreciseTrim(packets, packets, TimeSpan.FromSeconds(2.4), TimeSpan.FromSeconds(3.6), TimeSpan.Zero, Ten).ToPublic();
 
         Assert.Equal(TimeSpan.FromSeconds(1.2), plan.ReencodedDuration);
         Assert.Equal(plan.ActualEnd - plan.ActualStart, plan.ReencodedDuration);
@@ -43,7 +43,7 @@ public sealed class EditPlanningTests
     {
         var packets = Enumerable.Range(0, 100).Select(frame => new VideoPacket(TimeSpan.FromMilliseconds(frame * 100), frame % 20 == 0)).ToArray();
 
-        var plan = CutPlanner.PlanPreciseTrim(packets, packets, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(6.5), Ten).ToPublic();
+        var plan = CutPlanner.PlanPreciseTrim(packets, packets, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(6.5), TimeSpan.Zero, Ten).ToPublic();
 
         Assert.Equal(TimeSpan.FromSeconds(1), plan.ReencodedDuration); // 1.5..2.0 and 6.0..6.5.
         Assert.False(plan.RendersVideo);
@@ -101,5 +101,19 @@ public sealed class EditPlanningTests
         return new EditSource("/library/clip.mkv", new MkvInfo(length, tracks, []),
             new VideoStreamInfo(codec, profile, 40, pixelFormat, fieldOrder, "tv", "bt709", "bt709", "bt709", sar, "25/1", width, height),
             new MediaTimeline(TimeSpan.Zero, length, length, TimeSpan.FromMilliseconds(40), length, length));
+    }
+
+    [Fact]
+    public void TrackHeadersAreCopiedWithoutExponentsAndWithTheirRotation()
+    {
+        const string json = """
+            {"tracks":[{"id":0,"type":"video","codec":"HEVC","properties":{"min_luminance":9.999999747378752e-05,"projection_pose_roll":-90.0}}]}
+            """;
+
+        var track = Assert.Single(MkvInfo.Parse(json).Tracks);
+
+        Assert.Equal(270, track.Rotation);
+        Assert.Contains("0:0.00009999999747378752", track.HeaderArguments(0));
+        Assert.Contains("--projection-pose-roll", track.HeaderArguments(0));
     }
 }

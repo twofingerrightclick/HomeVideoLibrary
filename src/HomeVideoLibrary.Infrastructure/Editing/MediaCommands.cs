@@ -36,14 +36,16 @@ internal sealed class MediaCommands(MediaTools tools, MediaProcess process)
         return warnings;
     }
 
-    /// <summary>Sets the first video track's nominal frame duration in the header of a file this process owns.
-    /// mkvmerge derives it from a timestamp file's millisecond values (83 ms for 12 fps), which players then show as
-    /// the frame rate; the frames' own timestamps are not touched.</summary>
-    public async Task SetVideoFrameDurationAsync(string path, TimeSpan frameDuration, CancellationToken cancellationToken)
+    /// <summary>Completes the first video track's header in a file joined from raw pieces, which this process owns: the nominal
+    /// frame duration, which mkvmerge derives from a timestamp file's millisecond values (83 ms for 12 fps) and players show
+    /// as the frame rate, and that the video is progressive, which raw HEVC does not say. The frames are not touched.</summary>
+    /// <param name="frameNanoseconds">Zero leaves the frame duration as it is.</param>
+    public async Task SetVideoHeaderAsync(string path, long frameNanoseconds, bool isProgressive, CancellationToken cancellationToken)
     {
-        if (frameDuration <= TimeSpan.Zero) return;
-        var result = await process.RunAsync(tools.MkvPropEdit, [path, "--edit", "track:v1", "--set",
-            "default-duration=" + (frameDuration.Ticks * 100).ToString(CultureInfo.InvariantCulture)], TimeSpan.FromMinutes(1), cancellationToken);
+        string[] settings = [.. frameNanoseconds > 0 ? ["--set", string.Create(CultureInfo.InvariantCulture, $"default-duration={frameNanoseconds}")] : Array.Empty<string>(),
+            .. isProgressive ? ["--set", "interlaced=2"] : Array.Empty<string>()];
+        if (settings.Length == 0) return;
+        var result = await process.RunAsync(tools.MkvPropEdit, [path, "--edit", "track:v1", .. settings], TimeSpan.FromMinutes(1), cancellationToken);
         if (result.ExitCode > 1)
             throw new InvalidDataException("Video editing failed; originals unchanged. " + MediaErrors.Summarize(result.StandardOutput));
     }

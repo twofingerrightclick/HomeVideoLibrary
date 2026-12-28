@@ -291,33 +291,41 @@ public sealed class ClipEditingViewModelTests
     }
 
     [Fact]
-    public async Task ThePageBlockingEditsDisablesTrimAndSplit()
+    public async Task ThePageBlockingEditsDisablesEveryMode()
     {
         _host.IsEditShown = true;
         _host.Playhead = TimeSpan.FromMinutes(1);
         var panel = Panel();
         panel.SetInCommand.Execute(null);
         await PlannedAsync(panel.TrimPlan);
-        await panel.SplitPlan.Completion;
         Assert.True(panel.TrimCommand.CanExecute(null));
         var changes = 0;
         panel.TrimCommand.CanExecuteChanged += (_, _) => changes++;
 
         _host.EditBlocker = "Save or revert your changes first";
         Assert.False(panel.TrimCommand.CanExecute(null));
-        Assert.False(panel.SplitCommand.CanExecute(null));
         Assert.Equal("Save or revert your changes first", panel.EditBlocker);
 
         _host.EditBlocker = null;
         Assert.Equal(2, changes);
         Assert.True(panel.TrimCommand.CanExecute(null));
-        Assert.True(panel.SplitCommand.CanExecute(null));
+
+        foreach (var mode in new[] { EditMode.Remove, EditMode.Split })
+        {
+            panel.Mode = mode;
+            await PlannedAsync(panel.Plan);
+            Assert.True(panel.CommitCommand.CanExecute(null));
+            _host.EditBlocker = "Save or revert your changes first";
+            Assert.False(panel.CommitCommand.CanExecute(null));
+            _host.EditBlocker = null;
+        }
     }
 
     [Fact]
     public async Task TheSplitPointIsTakenOnlyWhileTheTabShowsAndThePlayheadRests()
     {
         var panel = Panel();
+        panel.Mode = EditMode.Split;
         _host.Playhead = TimeSpan.FromMinutes(2);
         Assert.Equal(TimeSpan.Zero, panel.SplitAt); // EDIT is not shown.
 
@@ -343,6 +351,7 @@ public sealed class ClipEditingViewModelTests
         _host.IsEditShown = true;
         _host.Playhead = TimeSpan.FromSeconds(seconds);
         var panel = Panel();
+        panel.Mode = EditMode.Split;
 
         Assert.Equal(new PlanState.Idle("Pause where the second part should start."), panel.SplitPlan.State);
         Assert.False(panel.SplitCommand.CanExecute(null));
@@ -459,6 +468,7 @@ public sealed class ClipEditingViewModelTests
 
         panel.TrimCommand.Execute(null);
         var first = panel.Job!;
+        panel.Mode = EditMode.Split;
         _host.Playhead = TimeSpan.FromMinutes(5);
         await PlannedAsync(panel.SplitPlan);
         panel.SplitCommand.Execute(null);
@@ -548,8 +558,8 @@ public sealed class ClipEditingViewModelTests
         Assert.False(panel.IsRangeEditable); // Hidden until EDIT tab is shown.
         _host.IsEditShown = true;
         Assert.True(panel.IsRangeEditable);
-        Assert.Equal("Keeps 3:00 · cuts 7:00", panel.KeptSummary);
-        Assert.Equal("SAVE COPY", panel.TrimButtonLabel);
+        Assert.Equal("Keeps 3:00 · cuts 7:00", panel.RangeSummary);
+        Assert.Equal("SAVE COPY", panel.CommitLabel);
         Assert.Equal([(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(4))], _editing.TrimPlans);
     }
 
@@ -574,6 +584,150 @@ public sealed class ClipEditingViewModelTests
         Assert.False(panel.IsPreviewingRange);
         Assert.Equal("PREVIEW", panel.PreviewRangeLabel);
         Assert.True(_host.IsPlayheadResting);
+    }
+
+    [Fact]
+    public async Task SwitchingModeKeepsTheRangeAndPlansOnlyTheSelectedEdit()
+    {
+        _host.IsEditShown = true;
+        var panel = Panel();
+        panel.InText = "1:00";
+        panel.OutText = "4:00";
+        await PlannedAsync(panel.TrimPlan);
+
+        panel.IsRemoveMode = true;
+        await PlannedAsync(panel.RemovePlan);
+
+        Assert.Equal((false, true, false), (panel.IsTrimMode, panel.IsRemoveMode, panel.IsSplitMode));
+        Assert.Equal([(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(4))], _editing.RemovalPlans);
+        Assert.Equal("Removes 3:00 · keeps 7:00", panel.RangeSummary);
+        Assert.False(panel.TrimCommand.CanExecute(null)); // Its plan is gone.
+        Assert.Same(panel.RemoveCommand, panel.CommitCommand);
+        Assert.True(panel.CommitCommand.CanExecute(null));
+        Assert.True(panel.IsRangeEditable);
+
+        panel.IsSplitMode = true;
+        Assert.False(panel.IsRangeEditable);
+        Assert.Equal("SAVE 2 COPIES", panel.CommitLabel);
+        _host.Playhead = TimeSpan.FromMinutes(2);
+        panel.SetInAtPlayhead(); // I marks a range, so it leaves the split.
+        Assert.Equal((EditMode.Trim, TimeSpan.FromMinutes(2)), (panel.Mode, panel.In));
+    }
+
+    [Fact]
+    public async Task ARemovalTakesItsInputsAndOffersTheEditedCopy()
+    {
+        var panel = Panel();
+        panel.Mode = EditMode.Remove;
+        panel.InText = "1:00";
+        panel.OutText = "4:00";
+        panel.IsPrecise = false;
+        panel.OutputTitle = "Without the bag";
+        await PlannedAsync(panel.RemovePlan);
+
+        await UiThread.Run(async () =>
+        {
+            panel.CommitCommand.Execute(null);
+            await panel.Job!.Completion;
+            await UiThread.Settle();
+        });
+
+        Assert.Equal((TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(4), ClipCutMode.Fast, "Without the bag"), _editing.LastRemoval);
+        Assert.Equal("EDITED COPY READY", panel.PostEditHeading);
+        Assert.Equal("EDITED COPY", Assert.Single(panel.PostEditOutputs).RoleBadge);
+        Assert.Single(_published);
+    }
+
+    [Fact]
+    public async Task RemovingTheWholeVideoIsRefusedBeforePlanning()
+    {
+        var panel = Panel();
+        _host.IsEditShown = true;
+        panel.Mode = EditMode.Remove;
+        panel.InText = "0";
+        panel.OutText = Timecode.Format(_host.Source.Duration);
+        await PlannedAsync(panel.RemovePlan);
+
+        Assert.StartsWith("That would remove the whole video.", panel.RangeError, StringComparison.Ordinal);
+        Assert.True(panel.IsRangeEditable); // Its handles can still be dragged back.
+        Assert.Empty(_editing.RemovalPlans);
+        Assert.False(panel.RemoveCommand.CanExecute(null));
+        panel.Mode = EditMode.Trim;
+        Assert.Null(panel.RangeError); // Keeping all of it is allowed.
+    }
+
+    [Fact]
+    public async Task MarkingTheStartOfTheVideoForRemovalAsksForTheOtherPointInsteadOfFailing()
+    {
+        var panel = Panel();
+        panel.Mode = EditMode.Remove;
+        panel.InText = "0";
+        await PlannedAsync(panel.RemovePlan);
+
+        Assert.Null(panel.RangeError);
+        Assert.False(panel.HasValidRange);
+        Assert.True(panel.ShowsRangeHint);
+        Assert.StartsWith("Now press O", panel.RangeHint, StringComparison.Ordinal);
+        Assert.Empty(_editing.RemovalPlans);
+
+        panel.OutText = "1:00";
+        await PlannedAsync(panel.RemovePlan);
+
+        Assert.True(panel.HasValidRange);
+        Assert.False(panel.ShowsRangeHint);
+        Assert.Single(_editing.RemovalPlans);
+    }
+
+    [Fact]
+    public async Task TextThatIsNotATimeCannotCommitTheFormerRange()
+    {
+        var panel = Panel();
+        panel.InText = "1:00";
+        await PlannedAsync(panel.TrimPlan);
+        Assert.True(panel.CommitCommand.CanExecute(null));
+
+        panel.OutText = "5:xx";
+
+        Assert.False(panel.CommitCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task PreviewingARemovalPlaysIntoTheCutAndSkipsTheRemovedPart()
+    {
+        var panel = Panel();
+        panel.Mode = EditMode.Remove;
+        panel.InText = "1:00";
+        panel.OutText = "4:00";
+        _host.Playhead = TimeSpan.FromMinutes(4);
+
+        await panel.PreviewRangeCommand.ExecuteAsync();
+        Assert.Equal(TimeSpan.FromSeconds(57), _host.Playhead);
+
+        _host.Playhead = TimeSpan.FromSeconds(60.1);
+        Assert.Equal(TimeSpan.FromMinutes(4), _host.Playhead);
+        Assert.True(panel.IsPreviewingRange);
+
+        _host.Playhead = TimeSpan.FromSeconds(243);
+        Assert.False(panel.IsPreviewingRange);
+        Assert.True(_host.IsPlayheadResting);
+    }
+
+    [Theory]
+    [InlineData("0", "1:00", 60, 63)]
+    [InlineData("9:00", "", 537, 540)]
+    public async Task PreviewingARemovalAtEitherEndPlaysOnlyTheSideThatIsLeft(string from, string to, double start, double stop)
+    {
+        var panel = Panel();
+        panel.Mode = EditMode.Remove;
+        panel.InText = from;
+        panel.OutText = to;
+
+        await panel.PreviewRangeCommand.ExecuteAsync();
+        Assert.Equal(TimeSpan.FromSeconds(start), _host.Playhead);
+        _host.Playhead = TimeSpan.FromSeconds(stop);
+
+        Assert.False(panel.IsPreviewingRange);
+        Assert.Equal(TimeSpan.FromSeconds(stop), _host.Playhead);
     }
 
     [Fact]
@@ -688,6 +842,7 @@ public sealed class ClipEditingViewModelTests
         _host.IsEditShown = true;
         _host.Playhead = TimeSpan.FromMinutes(4);
         var panel = Panel();
+        panel.Mode = EditMode.Split;
         await PlannedAsync(panel.SplitPlan);
 
         panel.SplitCommand.Execute(null);
@@ -837,6 +992,8 @@ public sealed class ClipEditingViewModelTests
     private sealed class ScriptedEditing : IClipEditingService
     {
         public List<(TimeSpan Start, TimeSpan End)> TrimPlans { get; } = [];
+        public List<(TimeSpan Start, TimeSpan End)> RemovalPlans { get; } = [];
+        public (TimeSpan Start, TimeSpan End, ClipCutMode Mode, string Title) LastRemoval { get; private set; }
         public List<TimeSpan> SplitPlans { get; } = [];
         public List<IReadOnlyList<LibraryVideo>> MergePlans { get; } = [];
         public (TimeSpan Start, TimeSpan End, ClipCutMode Mode, LibraryVideo Source, string Title) LastTrim { get; private set; }
@@ -854,6 +1011,20 @@ public sealed class ClipEditingViewModelTests
         {
             lock (TrimPlans) TrimPlans.Add((start, end));
             return PlanTrimAsyncOverride is { } plan ? plan(start, end) : Task.FromResult(TrimPlan(start, end));
+        }
+
+        public Task<ClipRemovalPlan> PlanRemovalAsync(LibraryVideo source, TimeSpan start, TimeSpan end, ClipCutMode mode = ClipCutMode.Precise,
+            CancellationToken cancellationToken = default)
+        {
+            lock (RemovalPlans) RemovalPlans.Add((start, end));
+            return Task.FromResult(new ClipRemovalPlan(start, end, source.Duration - (end - start), true, "Copied."));
+        }
+
+        public Task<IReadOnlyList<LibraryVideo>> RemoveAsync(LibraryVideo source, TimeSpan start, TimeSpan end, string title,
+            IProgress<ClipEditProgress>? progress = null, CancellationToken cancellationToken = default, ClipCutMode mode = ClipCutMode.Precise)
+        {
+            LastRemoval = (start, end, mode, title);
+            return Task.FromResult<IReadOnlyList<LibraryVideo>>([source with { Id = Guid.NewGuid() }]);
         }
 
         public Task<ClipCutPlan> PlanSplitAsync(LibraryVideo source, TimeSpan position, CancellationToken cancellationToken = default)

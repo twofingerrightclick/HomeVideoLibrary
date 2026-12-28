@@ -249,7 +249,7 @@
        <MenuItem Header="Add to album" ItemsSource="{Binding Albums.Rows}" ItemContainerTheme="{StaticResource AddToAlbumItem}"/>
        <MenuItem Header="New album from selection…" Command="{Binding Albums.CreateFromSelectionCommand}"/>
        <MenuItem Header="Remove from album" Command="{Binding Albums.RemoveSelectedCommand}" IsVisible="{Binding !Albums.IsAllVideos}"/>
-       <MenuItem Header="Trim / split…" Command="{Binding TrimSelectedCommand}"/>
+       <MenuItem Header="Trim, remove or split…" Command="{Binding TrimSelectedCommand}"/>
        <MenuItem Header="Merge selected…" Command="{Binding MergeSelectedCommand}"/>
        <Separator IsVisible="{Binding Shelf.HasMoveToTrash}"/>
        <MenuItem Header="Move to Trash" Command="{Binding Shelf.MoveToTrashCommand}" IsVisible="{Binding Shelf.HasMoveToTrash}"/>
@@ -306,7 +306,7 @@
        </c:PlasticButton.Flyout>
       </c:PlasticButton>
       <c:PlasticButton Classes="toolbar" Content="NEW ALBUM" Icon="{StaticResource Vcr.Icon.Plus}" Command="{Binding Albums.CreateFromSelectionCommand}" Margin="0,2,8,2"/>
-      <c:PlasticButton Classes="toolbar" Content="TRIM / SPLIT" Icon="{StaticResource Vcr.Icon.Scissors}" Command="{Binding TrimSelectedCommand}"
+      <c:PlasticButton Classes="toolbar" Content="EDIT" Icon="{StaticResource Vcr.Icon.Scissors}" Command="{Binding TrimSelectedCommand}"
        IsVisible="{Binding Shelf.IsSingleSelection}" Margin="0,2,8,2"/>
       <c:PlasticButton Classes="toolbar" Content="MERGE" Command="{Binding MergeSelectedCommand}"
        IsVisible="{Binding Shelf.IsMultiSelection}" Margin="0,2,8,2"/>

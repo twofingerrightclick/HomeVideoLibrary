@@ -6,7 +6,7 @@ using HomeVideoLibrary.Infrastructure.Editing;
 namespace HomeVideoLibrary.Infrastructure;
 
 /// <summary>Creates new videos from library MKVs by stream copy wherever possible; sources are always read-only.
-/// mkvmerge carries every track, track tag and foreign attachment; this app's metadata is rewritten on the new timeline.</summary>
+/// every track and foreign attachment is kept; this app's metadata is rewritten on the new timeline.</summary>
 public sealed class ClipEditingService : IClipEditingService
 {
     private const double MetadataReadWeight = 2, RenderWeight = 80, FinishWeight = 15, PublishWeight = 3;
@@ -32,8 +32,8 @@ public sealed class ClipEditingService : IClipEditingService
         _probe = new MediaProbe(tools, _process);
         var commands = new MediaCommands(tools, _process);
         _validator = new MediaValidator(tools, _process);
-        _cuts = new CutEditor(tools, _process, _probe, commands);
         _merges = new MergeEditor(tools, _process, _probe, commands);
+        _cuts = new CutEditor(tools, _process, _probe, commands, _merges);
     }
 
     public async Task<ClipCutPlan> PlanTrimAsync(LibraryVideo source, TimeSpan start, TimeSpan end, ClipCutMode mode = ClipCutMode.Precise,
@@ -42,6 +42,13 @@ public sealed class ClipEditingService : IClipEditingService
         var probe = await ProbeAsync(source, cancellationToken);
         var range = probe.ResolveRange(start, end);
         return (await _cuts.PlanTrimAsync(probe, range.Start, range.End, mode, cancellationToken)).ToPublic();
+    }
+
+    public async Task<ClipRemovalPlan> PlanRemovalAsync(LibraryVideo source, TimeSpan start, TimeSpan end, ClipCutMode mode = ClipCutMode.Precise,
+        CancellationToken cancellationToken = default)
+    {
+        var probe = await ProbeAsync(source, cancellationToken);
+        return (await _cuts.PlanRemovalAsync(probe, probe.ResolveRemoval(start, end), mode, cancellationToken)).ToPublic();
     }
 
     public async Task<ClipCutPlan> PlanSplitAsync(LibraryVideo source, TimeSpan position, CancellationToken cancellationToken = default)
@@ -62,33 +69,73 @@ public sealed class ClipEditingService : IClipEditingService
     {
         var probe = await ProbeAsync(source, cancellationToken);
         var range = probe.ResolveRange(start, end);
-        var name = TitleOrDefault(title, BaseName(source) + " · trim");
-        var tracks = probe.Mkv.Tracks.Select(track => track.Expected).ToArray();
-        return await ExecuteAsync([source], progress, async (scratch, report) =>
-        {
-            async Task<RenderedOutput> RenderAsync(CutPlan plan)
-            {
-                var staged = Path.Combine(scratch, plan.IsLossless ? "trim.mkv" : "trim-precise.mkv");
-                await _cuts.RenderTrimAsync(probe, plan, staged, scratch, local => report.Report(local), cancellationToken);
-                return new RenderedOutput(name, staged, [new Segment(source, probe.Timeline.StartTime, plan.ActualStart, plan.ActualEnd, TimeSpan.Zero)],
-                    plan.Duration, tracks, [Start(probe.Path, plan.ActualStart), .. plan.Boundaries(probe.Path), End(plan.Duration, probe.Path, plan.ActualEnd)],
-                    IsMerge: false);
-            }
-            async Task<RenderedOutput> RenderFastAsync() =>
-                await RenderAsync(await _cuts.PlanTrimAsync(probe, range.Start, range.End, ClipCutMode.Fast, cancellationToken));
+        return await CutAsync(source, probe, TitleOrDefault(title, BaseName(source) + " · trim"), "Copying the trimmed range",
+            async cutMode => [await _cuts.PlanTrimAsync(probe, range.Start, range.End, cutMode, cancellationToken)], mode, progress, cancellationToken);
+    }
 
-            var plan = await _cuts.PlanTrimAsync(probe, range.Start, range.End, mode, cancellationToken);
-            EnsureFreeSpace(scratch, probe, plan.Duration, plan.IsLossless ? 1.1 : 2.2);
-            report.Begin(plan.IsLossless ? "Copying the trimmed range" : "Cutting at the exact frames", RenderWeight);
-            if (plan.IsLossless) return [await RenderAsync(plan)];
-            try { return [await RenderAsync(plan) with { Fallback = RenderFastAsync }]; }
+    public async Task<IReadOnlyList<LibraryVideo>> RemoveAsync(LibraryVideo source, TimeSpan start, TimeSpan end, string title,
+        IProgress<ClipEditProgress>? progress = null, CancellationToken cancellationToken = default, ClipCutMode mode = ClipCutMode.Precise)
+    {
+        var probe = await ProbeAsync(source, cancellationToken);
+        var kept = probe.ResolveRemoval(start, end);
+        return await CutAsync(source, probe, TitleOrDefault(title, BaseName(source) + " · edited"), "Copying what is kept",
+            async cutMode => (await _cuts.PlanRemovalAsync(probe, kept, cutMode, cancellationToken)).Kept, mode, progress, cancellationToken);
+    }
+
+    /// <summary>Saves the planned ranges of one source as one new video. A frame-accurate cut that cannot be rendered, or
+    /// whose result fails validation, is planned and rendered again with keyframe cuts.</summary>
+    private Task<IReadOnlyList<LibraryVideo>> CutAsync(LibraryVideo source, EditSource probe, string name, string copyStage,
+        Func<ClipCutMode, Task<IReadOnlyList<CutPlan>>> planAsync, ClipCutMode mode, IProgress<ClipEditProgress>? progress, CancellationToken cancellationToken) =>
+        ExecuteAsync([source], progress, async (scratch, report) =>
+        {
+            var tracks = probe.Mkv.Tracks.Select(track => track.Expected).ToArray();
+            async Task<RenderedOutput> RenderAsync(IReadOnlyList<CutPlan> kept)
+            {
+                var staged = Path.Combine(scratch, kept.All(plan => plan.IsLossless) ? "cut.mkv" : "cut-precise.mkv");
+                var output = await _cuts.RenderAsync(probe, kept, staged, scratch, local => report.Report(local), cancellationToken);
+                var segments = kept.Zip(output.Offsets, (plan, offset) =>
+                    new Segment(source, probe.Timeline.StartTime, plan.ActualStart, plan.ActualEnd, offset)).ToArray();
+                return new RenderedOutput(name, staged, segments, output.Duration, tracks, CutBoundaries(probe.Path, kept, output), IsMerge: false);
+            }
+            async Task<RenderedOutput> RenderFastAsync()
+            {
+                IReadOnlyList<CutPlan> fast;
+                try { fast = await planAsync(ClipCutMode.Fast); }
+                catch (ClipRangeException exception)
+                {
+                    throw new InvalidDataException("This range could not be cut at the exact frames, and it is too short for keyframe cuts. Mark a longer range.", exception);
+                }
+                return await RenderAsync(fast);
+            }
+
+            var kept = await planAsync(mode);
+            var isLossless = kept.All(plan => plan.IsLossless);
+            EnsureFreeSpace(scratch, probe, CutPlan.TotalDuration(kept), CutEditor.KeepsPieces(probe, kept) ? 2.2 : 1.1);
+            report.Begin(isLossless ? copyStage : "Cutting at the exact frames", RenderWeight);
+            if (isLossless) return [await RenderAsync(kept)];
+            try { return [await RenderAsync(kept) with { Fallback = RenderFastAsync }]; }
             catch (InvalidDataException exception)
             {
-                Trace.TraceWarning($"Frame-accurate trim of {probe.Path} failed; using keyframes. {exception}");
+                Trace.TraceWarning($"Frame-accurate cut of {probe.Path} failed; using keyframes. {exception}");
                 report.Warn(RenderedOutput.FallbackWarning);
                 return [await RenderFastAsync()];
             }
         }, cancellationToken);
+
+    /// <summary>The output's start and end, the seams between copied and re-encoded pieces, and where kept ranges meet.</summary>
+    private static IReadOnlyList<EditBoundary> CutBoundaries(string path, IReadOnlyList<CutPlan> kept, CutOutput output)
+    {
+        var radius = MediaValidator.BoundaryRadius;
+        var boundaries = new List<EditBoundary> { Start(path, kept[0].ActualStart) };
+        foreach (var (plan, index) in kept.Select((plan, index) => (plan, index)))
+        {
+            var offset = output.Offsets[index];
+            if (index > 0)
+                boundaries.Add(new EditBoundary(offset, [new DecodeWindow(path, kept[index - 1].ActualEnd - radius, radius), new DecodeWindow(path, plan.ActualStart, radius)]));
+            boundaries.AddRange(plan.Boundaries(path).Select(seam => seam with { Position = offset + seam.Position }));
+        }
+        boundaries.Add(End(output.Duration, path, kept[^1].ActualEnd));
+        return boundaries;
     }
 
     public async Task<IReadOnlyList<LibraryVideo>> SplitAsync(LibraryVideo source, TimeSpan position, string title,
@@ -99,7 +146,7 @@ public sealed class ClipEditingService : IClipEditingService
         var name = TitleOrDefault(title, BaseName(source));
         return await ExecuteAsync([source], progress, async (scratch, report) =>
         {
-            EnsureFreeSpace(scratch, probe, probe.VideoEnd, 1.1);
+            EnsureFreeSpace(scratch, probe, probe.VideoEnd, probe.HasFlacSound ? 2.2 : 1.1);
             var first = Path.Combine(scratch, "part-1.mkv");
             var second = Path.Combine(scratch, "part-2.mkv");
             report.Begin("Splitting at a keyframe", RenderWeight);
@@ -188,12 +235,14 @@ public sealed class ClipEditingService : IClipEditingService
                 report.Begin("Checking the new video", FinishWeight / outputs.Count * 2 / 3, determinate: false);
                 var output = await ValidateAsync(rendered, report, cancellationToken);
                 report.Begin("Writing descriptions, chapters and thumbnails", FinishWeight / outputs.Count / 3, determinate: false);
-                var content = MapMetadata(output, metadata);
+                var timeline = await _probe.ReadTimelineAsync(output.StagedPath, cancellationToken);
+                // Timestamps are whole milliseconds, so the file can end just before the plan, and chapters must not pass its end.
+                var length = timeline.ContainerEnd - timeline.StartTime;
+                var content = MapMetadata(length < output.Duration ? output with { Duration = length } : output, metadata);
                 await _editor.WriteStagedAsync(output.StagedPath, content, cancellationToken: cancellationToken);
                 var id = Guid.NewGuid();
                 var staged = Path.Combine(scratch, LibraryPublisher.StagedName(id));
                 File.Move(output.StagedPath, staged);
-                var timeline = await _probe.ReadTimelineAsync(staged, cancellationToken);
                 prepared.Add((new LibraryVideo(id, LibraryPaths.VideoRelativePath(id), output.Title, timeline.VideoEnd - timeline.StartTime,
                     DateTimeOffset.UtcNow, content.RecordedAt ?? output.Segments[0].Source.RecordedAt)
                 {
@@ -249,6 +298,7 @@ public sealed class ClipEditingService : IClipEditingService
         var chapters = new List<VideoChapter>();
         var thumbnailsBySegment = new List<Queue<VideoThumbnail>>();
         var uids = new HashSet<ulong>();
+        var continuing = new Dictionary<VideoChapter, int>(ReferenceEqualityComparer.Instance);
         ulong UniqueUid(ulong uid)
         {
             while (uid == 0 || !uids.Add(uid)) uid = BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8));
@@ -274,8 +324,15 @@ public sealed class ClipEditingService : IClipEditingService
                     var end = chapter.End < segment.End ? chapter.End : segment.End;
                     var position = segment.ToOutput(start);
                     var mappedEnd = TimeSpan.FromTicks(Math.Min(segment.ToOutput(end).Ticks, next.Ticks));
-                    if (end > start && mappedEnd > position)
-                        chapters.Add(chapter with { Uid = UniqueUid(chapter.Uid), Position = position, End = mappedEnd });
+                    if (end <= start || mappedEnd <= position) continue;
+                    // A chapter with its middle removed stays one chapter.
+                    if (!output.IsMerge && continuing.TryGetValue(chapter, out var earlier))
+                    {
+                        chapters[earlier] = chapters[earlier] with { End = mappedEnd };
+                        continue;
+                    }
+                    continuing[chapter] = chapters.Count;
+                    chapters.Add(chapter with { Uid = UniqueUid(chapter.Uid), Position = position, End = mappedEnd });
                 }
             }
             if (output.IsMerge && !chapters.Any(c => !c.IsMoment && c.Position == segment.Offset))

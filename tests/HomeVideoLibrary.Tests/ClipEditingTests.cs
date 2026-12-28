@@ -129,6 +129,32 @@ public abstract class ClipEditingTestBase(ClipEditingFixture fixture) : IDisposa
             TimeSpan.FromSeconds(30))).StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries)
         .Select(line => double.Parse(line.TrimEnd(','), CultureInfo.InvariantCulture)).Order().ToArray();
 
+    /// <summary>One packet of a track; its time is NaN when it has none of its own.</summary>
+    protected sealed record Packet(double Time, double Duration, string Hash);
+
+    protected async Task<Packet[]> PacketsAsync(LibraryCatalog catalog, LibraryVideo video, string track)
+    {
+        static double Number(string text) => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : double.NaN;
+        return (await new MediaProcess().RunAsync(_tools.Ffprobe, ["-v", "error", "-select_streams", track, "-show_data_hash", "MD5",
+                "-show_entries", "packet=pts_time,duration_time,data_hash", "-of", "csv=p=0", catalog.GetVideoPath(video.RelativePath)], TimeSpan.FromSeconds(30))).StandardOutput
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split(','))
+            .Select(fields => new Packet(Number(fields[0]), Number(fields[1]), fields[2])).ToArray();
+    }
+
+    /// <summary>The track holds exactly the original packets of the kept ranges, each moved to its range's place. A range
+    /// that opens the track includes the priming packet just before it.</summary>
+    protected async Task AssertTrackAsync(LibraryCatalog catalog, LibraryVideo video, string track, Packet[] original,
+        params (double Start, double End, double Offset)[] kept)
+    {
+        var expected = kept.SelectMany(range => original
+            .Where(packet => packet.Time >= range.Start - (range.Start < original[0].Time + 0.03 ? 0.03 : 0.0005) && packet.Time < range.End - 0.0005)
+            .Select(packet => packet with { Time = packet.Time - range.Start + range.Offset })).ToArray();
+        var actual = await PacketsAsync(catalog, video, track);
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected.Select(packet => packet.Hash), actual.Select(packet => packet.Hash));
+        Assert.All(expected.Zip(actual), pair => Assert.InRange(Math.Abs(pair.First.Time - pair.Second.Time), 0, 0.005));
+    }
+
     protected async Task<JsonElement> IdentifyAsync(string path) =>
         JsonDocument.Parse((await new MediaProcess().RunAsync(_tools.MkvMerge, ["-J", path], TimeSpan.FromSeconds(30))).StandardOutput).RootElement;
 
@@ -379,6 +405,157 @@ public sealed class ClipEditingTests(ClipEditingFixture fixture) : ClipEditingTe
         var expected = (await VideoTimesAsync(catalog.GetVideoPath(source.RelativePath)))
             .Where(time => time >= 1.1 - 0.0005 && time < 5.1 - 0.0005).Select(time => Math.Round(time - 1.12, 3)).ToArray();
         Assert.Equal(expected, (await VideoTimesAsync(catalog.GetVideoPath(trimmed.RelativePath))).Select(time => Math.Round(time, 3)));
+    }
+}
+
+public sealed class ClipEditingRemovalTests(ClipEditingFixture fixture) : ClipEditingTestBase(fixture), IClassFixture<ClipEditingFixture>
+{
+    private static readonly TimeSpan From = TimeSpan.FromSeconds(1.35), To = TimeSpan.FromSeconds(4.65);
+
+    [Fact]
+    public async Task PreciseRemovalKeepsExactlyTheFramesOutsideTheRangeAndEveryTrackInSync()
+    {
+        var catalog = await CreateCatalogAsync();
+        var source = await CreateFixtureAsync(catalog, "bag");
+        var before = await HashAsync(catalog, source);
+        var editing = new ClipEditingService(catalog, _tools);
+
+        var plan = await editing.PlanRemovalAsync(source, From, To);
+        var output = Assert.Single(await editing.RemoveAsync(source, From, To, ""));
+
+        Assert.Equal((TimeSpan.FromSeconds(1.4), TimeSpan.FromSeconds(4.7), TimeSpan.FromSeconds(2.7)), (plan.RemovedStart, plan.RemovedEnd, plan.KeptDuration));
+        Assert.Equal(TimeSpan.FromSeconds(0.7), plan.ReencodedDuration); // 1.0..1.4 and 4.7..5.0.
+        Assert.False(plan.IsLossless);
+        Assert.False(plan.RendersVideo);
+        Assert.Equal("bag · edited", output.DisplayName);
+        var path = catalog.GetVideoPath(output.RelativePath);
+        var sourceFrames = await GrayFramesAsync(catalog.GetVideoPath(source.RelativePath));
+        var frames = await GrayFramesAsync(path);
+        Assert.Equal(27, frames.Count);
+        Assert.Equal(sourceFrames.Take(10).Concat(sourceFrames.Skip(50)).Select(Convert.ToHexString), frames.Take(10).Concat(frames.Skip(17)).Select(Convert.ToHexString));
+        foreach (var (frame, sourceFrame) in new[] { (13, 13), (14, 47) })
+            Assert.InRange(MeanDifference(frames[frame], sourceFrames[sourceFrame]), 0, 4);
+        Assert.Equal(Enumerable.Range(0, 27).Select(frame => Math.Round(frame * 0.1, 3)), (await VideoTimesAsync(path)).Select(time => Math.Round(time, 3)));
+        await AssertOtherTracksAsync(catalog, source, output, plan);
+        Assert.Equal(await TracksAsync(catalog, source), await TracksAsync(catalog, output));
+        Assert.Equal("", await DecodeErrorsAsync(path));
+        Assert.Equal(before, await HashAsync(catalog, source));
+        AssertNoScratch(catalog);
+    }
+
+    [Fact]
+    public async Task PreciseRemovalStaysInSyncWhenTheTimelineDoesNotStartAtZero()
+    {
+        var catalog = await CreateCatalogAsync();
+        var fixture = await CreateFixtureAsync(catalog, "offset");
+        var shifted = await AddFileAsync(catalog, "shifted", async path =>
+        {
+            var tracks = Enumerable.Range(0, 4).SelectMany(track => new[] { "--sync", $"{track}:1500" });
+            Assert.Equal(0, (await new MediaProcess().RunAsync(_tools.MkvMerge, ["-q", "-o", path, .. tracks, catalog.GetVideoPath(fixture.RelativePath)],
+                TimeSpan.FromSeconds(30))).ExitCode);
+        });
+        var editing = new ClipEditingService(catalog, _tools);
+        var (from, to) = (From + TimeSpan.FromSeconds(1.5), To + TimeSpan.FromSeconds(1.5));
+
+        var plan = await editing.PlanRemovalAsync(shifted, from, to);
+        var output = Assert.Single(await editing.RemoveAsync(shifted, from, to, "Shifted"));
+
+        Assert.False(plan.IsLossless);
+        Assert.Equal(27, (await VideoTimesAsync(catalog.GetVideoPath(output.RelativePath))).Length);
+        await AssertOtherTracksAsync(catalog, shifted, output, plan, origin: 1.5);
+    }
+
+    [Fact]
+    public async Task FastRemovalCopiesPacketsAndNeverCutsIntoTheFootageOutsideTheRange()
+    {
+        var catalog = await CreateCatalogAsync();
+        var source = await CreateFixtureAsync(catalog, "fast");
+        var editing = new ClipEditingService(catalog, _tools);
+
+        var plan = await editing.PlanRemovalAsync(source, From, To, ClipCutMode.Fast);
+        var output = Assert.Single(await editing.RemoveAsync(source, From, To, "Fast", mode: ClipCutMode.Fast));
+
+        Assert.True(plan.IsLossless);
+        Assert.Equal((TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)), (plan.RemovedStart, plan.RemovedEnd));
+        var (sourcePath, path) = (catalog.GetVideoPath(source.RelativePath), catalog.GetVideoPath(output.RelativePath));
+        var sourceFrames = await DecodedFrameHashesAsync(sourcePath);
+        Assert.Equal(sourceFrames.Take(20).Concat(sourceFrames.Skip(40)), await DecodedFrameHashesAsync(path));
+        Assert.Equal(await TracksAsync(catalog, source), await TracksAsync(catalog, output));
+        AssertNoScratch(catalog);
+    }
+
+    [Fact]
+    public async Task ARangeWithNoWholeGroupOfFramesNeedsPrecise()
+    {
+        var catalog = await CreateCatalogAsync();
+        var source = await CreateFixtureAsync(catalog, "short");
+        var editing = new ClipEditingService(catalog, _tools);
+        var (from, to) = (TimeSpan.FromSeconds(2.2), TimeSpan.FromSeconds(2.6));
+
+        var problem = await Assert.ThrowsAsync<ClipRangeException>(() => editing.PlanRemovalAsync(source, from, to, ClipCutMode.Fast));
+        var output = Assert.Single(await editing.RemoveAsync(source, from, to, "Blink"));
+
+        Assert.Contains("Turn PRECISE on", problem.Message, StringComparison.Ordinal);
+        Assert.Equal(56, (await VideoTimesAsync(catalog.GetVideoPath(output.RelativePath))).Length);
+    }
+
+    [Theory]
+    [InlineData(0, 2.5, 35)]
+    [InlineData(0.05, 2.5, 35)]
+    [InlineData(3.5, 6, 35)]
+    [InlineData(3.5, 60, 35)]
+    public async Task ARangeAtEitherEndIsSimplyCutOff(double from, double to, int frames)
+    {
+        var catalog = await CreateCatalogAsync();
+        var source = await CreateFixtureAsync(catalog, "edge");
+
+        var output = Assert.Single(await new ClipEditingService(catalog, _tools).RemoveAsync(source, TimeSpan.FromSeconds(from), TimeSpan.FromSeconds(to), "Edge"));
+
+        Assert.Equal(frames, (await VideoTimesAsync(catalog.GetVideoPath(output.RelativePath))).Length);
+    }
+
+    [Fact]
+    public async Task RemovalMovesLaterMetadataUpAndDropsWhatWasRemoved()
+    {
+        var catalog = await CreateCatalogAsync();
+        var source = await CreateFixtureAsync(catalog, "metadata");
+        var metadata = new MatroskaMetadataService(catalog, _tools);
+        await metadata.SaveAsync(source, new VideoMetadata("Party", "Everyone came", ["family"], null,
+        [
+            new VideoChapter(1, TimeSpan.Zero, "Whole", "", []) { End = TimeSpan.FromSeconds(6) },
+            new VideoChapter(2, TimeSpan.FromSeconds(1), "Before", "", []),
+            new VideoChapter(3, TimeSpan.FromSeconds(3), "In the bag", "", []),
+            new VideoChapter(5, TimeSpan.FromSeconds(5), "After", "", []),
+        ], [await metadata.CaptureThumbnailAsync(source, TimeSpan.FromSeconds(3)), await metadata.CaptureThumbnailAsync(source, TimeSpan.FromSeconds(5.5))]));
+
+        var output = Assert.Single(await new ClipEditingService(catalog, _tools).RemoveAsync(source with { Title = "Party" }, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4.5), ""));
+
+        var content = await metadata.ReadAsync(output);
+        Assert.Equal(("Party · edited", "Everyone came"), (content.Title, content.Description));
+        Assert.Equal([("Whole", 0d, 3.5), ("Before", 1, 1), ("After", 2.5, 2.5)],
+            content.Chapters.Select(chapter => (chapter.Title, chapter.Position.TotalSeconds, chapter.End.TotalSeconds)));
+        Assert.Equal(TimeSpan.FromSeconds(3), Assert.Single(content.Thumbnails).Position);
+    }
+
+    [Fact]
+    public async Task RemovingTheWholeVideoPublishesNothing()
+    {
+        var catalog = await CreateCatalogAsync();
+        var source = await CreateFixtureAsync(catalog, "all");
+        var editing = new ClipEditingService(catalog, _tools);
+
+        await Assert.ThrowsAsync<ClipRangeException>(() => editing.RemoveAsync(source, TimeSpan.Zero, TimeSpan.FromSeconds(6), ""));
+
+        Assert.Single(await catalog.ListAsync());
+        AssertNoScratch(catalog);
+    }
+
+    /// <summary>Every sound and subtitle packet outside the removed range is kept, and moved by exactly its length.</summary>
+    private async Task AssertOtherTracksAsync(LibraryCatalog catalog, LibraryVideo source, LibraryVideo output, ClipRemovalPlan plan, double origin = 0)
+    {
+        var (start, end) = (plan.RemovedStart.TotalSeconds, plan.RemovedEnd.TotalSeconds);
+        foreach (var track in new[] { "a:0", "a:1", "s:0" })
+            await AssertTrackAsync(catalog, output, track, await PacketsAsync(catalog, source, track), (origin, start, 0), (end, 99, start - origin));
     }
 }
 
