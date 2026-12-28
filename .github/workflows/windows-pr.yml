@@ -1,0 +1,27 @@
+name: Windows (pull request)
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/*windows*'
+      - 'scripts/package-smoke/**'
+      - 'scripts/collect-macos-managed-notices.py'
+      - 'docs/windows-third-party.txt'
+      - 'HomeVideoLibrary.sln'
+      - 'Directory.Build.props'
+      - 'global.json'
+      - '.github/workflows/windows-build.yml'
+      - '.github/workflows/windows-pr.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows-build.yml

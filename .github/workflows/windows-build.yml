@@ -1,0 +1,159 @@
+name: Windows build
+
+# The Windows x64 tests and package, shared by pull requests and releases.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'SemVer version. VersionPrefix with a -ci suffix when empty.'
+        required: false
+        default: ''
+        type: string
+      delta:
+        description: 'Download the previous release so the package includes a delta update.'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  AVALONIA_TELEMETRY_OPTOUT: '1'
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache native media archives
+        uses: actions/cache@v4
+        with:
+          path: artifacts/windows/downloads
+          key: windows-native-${{ hashFiles('scripts/prepare-windows-native.ps1') }}
+
+      - name: Put the shipped FFmpeg and MKVToolNix on PATH
+        run: |
+          $tools = Join-Path $env:RUNNER_TEMP 'media-tools'
+          ./scripts/prepare-windows-native.ps1 -Destination $tools
+          Join-Path $tools 'native/bin' >> $env:GITHUB_PATH
+          # The default TEMP is an 8.3 short path (RUNNER~1), which does not match the long paths Windows reports back.
+          $temp = New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP 'test-temp')
+          "TEMP=$temp", "TMP=$temp" >> $env:GITHUB_ENV
+
+      - name: Build
+        run: dotnet build HomeVideoLibrary.sln -c Release
+
+      # One assembly at a time, as on macOS: FFmpeg media tests starve UI frame-budget tests. The skipped test asserts
+      # wall-clock animation timing. Each step runs even when an earlier one failed, so one run reports everything.
+      - name: Component library tests
+        run: dotnet test tests/HomeVideoLibrary.UI.Tests -c Release --no-build --filter "FullyQualifiedName!~Cap_reaches_full_depth_then_animates_back_to_the_correct_resting_position"
+
+      - name: App view tests
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/HomeVideoLibrary.Desktop.UiTests -c Release --no-build
+
+      - name: Service and view model tests
+        if: ${{ !cancelled() }}
+        env:
+          # This machine is disposable, so also use its real Recycle Bin.
+          HVL_REAL_TRASH: '1'
+        run: dotnet test tests/HomeVideoLibrary.Tests -c Release --no-build
+
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache native media archives
+        uses: actions/cache@v4
+        with:
+          path: artifacts/windows/downloads
+          key: windows-native-${{ hashFiles('scripts/prepare-windows-native.ps1') }}
+
+      - name: Install Velopack CLI (vpk)
+        run: |
+          dotnet tool install --global vpk --version 1.2.161 --allow-roll-forward
+          Join-Path $env:USERPROFILE '.dotnet/tools' >> $env:GITHUB_PATH
+
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $version = $env:INPUT_VERSION
+          if (-not $version) {
+            $project = [xml](Get-Content -Raw src/HomeVideoLibrary.Desktop/HomeVideoLibrary.Desktop.csproj)
+            $version = "$($project.SelectSingleNode('//VersionPrefix').InnerText)-ci.$env:GITHUB_RUN_NUMBER"
+          }
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Download previous release for delta updates
+        if: ${{ inputs.delta }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $releases = Join-Path $env:RUNNER_TEMP 'velopack-releases'
+          $arguments = 'download', 'github', '--repoUrl', "https://github.com/$env:GITHUB_REPOSITORY", '--channel', 'win-x64',
+            '--outputDir', $releases, '--token', $env:GITHUB_TOKEN
+          if ($env:VERSION.Contains('-')) { $arguments += '--pre' }
+          vpk @arguments
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host 'No earlier Windows release was downloaded (expected for the first one); continuing with a full package.'
+            Remove-Item -LiteralPath $releases -Recurse -Force -ErrorAction Ignore
+          }
+          exit 0
+
+      - name: Build and pack
+        env:
+          HVL_VERSION: ${{ steps.version.outputs.value }}
+          HVL_BUILD_NUMBER: ${{ github.run_number }}
+        run: ./scripts/package-windows-velopack.ps1 -ReleasesDir (Join-Path $env:RUNNER_TEMP 'velopack-releases')
+
+      - name: Smoke-test the packaged app
+        run: ./scripts/smoke-test-windows-package.ps1 -PortableZip (Join-Path $env:RUNNER_TEMP 'velopack-releases/HomeVideoLibraryApp-win-x64-Portable.zip')
+
+      - name: Install, start and uninstall with Setup.exe
+        run: ./scripts/test-windows-installer.ps1 -Setup (Join-Path $env:RUNNER_TEMP 'velopack-releases/HomeVideoLibraryApp-win-x64-Setup.exe')
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-setup
+          path: ${{ runner.temp }}/velopack-releases/HomeVideoLibraryApp-win-x64-Setup.exe
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload Velopack release artifacts
+        if: ${{ inputs.version != '' }} # Only a release publishes the update feed and packages.
+        uses: actions/upload-artifact@v4
+        with:
+          name: velopack-win-x64
+          path: ${{ runner.temp }}/velopack-releases
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error

@@ -43,9 +43,11 @@ Import and editing jobs run in the background, so you can keep browsing while yo
 
 Longplay is installed as **Home Video Library** so it's easy to find in your app launcher.
 
-Built with **C#, Avalonia, and .NET 10** for **macOS, Windows, and Linux**. Native playback has been smoke-tested on macOS ARM64; Windows and Linux integration still needs verification.
+Built with **C#, Avalonia, and .NET 10** for **macOS, Windows, and Linux**. macOS on Apple Silicon is the main platform. **Windows x64 is a beta**: it is built and tested automatically but has had little use on real PCs. Linux builds from source and is untested.
 
-For an all-in-one macOS `.app`, run `bash scripts/package-macos.sh` on Apple Silicon. The package targets macOS 15 or later and includes .NET, FFmpeg, MKVToolNix and native LibVLC; users do not install Homebrew, VLC or .NET. For an auto-updating Velopack release (GitHub Releases, `osx-arm64`), run `bash scripts/package-macos-velopack.sh` or push a `vMAJOR.MINOR.PATCH` tag to trigger `.github/workflows/release-macos.yml`. See [macOS packaging](DEVELOPMENT.md#macos-packaging) for build prerequisites and the remaining public-release steps.
+**Windows 10 or 11 (64-bit), beta:** download `HomeVideoLibraryApp-win-x64-Setup.exe` from a [release](https://github.com/twofingerrightclick/HomeVideoLibrary/releases) that has it and run it. It installs for your user account without administrator rights, includes everything it needs, and can update itself. The installer is not code signed, so Windows SmartScreen may say it protected your PC; choose **More info**, then **Run anyway**, if you trust the download. Your library stays in the folder you choose, outside the app.
+
+For an all-in-one macOS `.app`, run `bash scripts/package-macos.sh` on Apple Silicon. The package targets macOS 15 or later and includes .NET, FFmpeg, MKVToolNix and native LibVLC; users do not install Homebrew, VLC or .NET. For an auto-updating Velopack release (GitHub Releases, `osx-arm64`), run `bash scripts/package-macos-velopack.sh` or push a `vMAJOR.MINOR.PATCH` tag to trigger `.github/workflows/release-macos.yml`, which also builds the Windows installer. See [macOS packaging](DEVELOPMENT.md#macos-packaging) and [Windows packaging](DEVELOPMENT.md#windows-packaging) for build prerequisites and the remaining public-release steps.
 
 To build from source, you'll need the .NET 10 SDK, FFmpeg/ffprobe, MKVToolNix, and a matching LibVLC 3 runtime. See the [development guide](DEVELOPMENT.md#build-and-run) for platform setup and runtime configuration.
 

@@ -283,7 +283,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         WaitReason is { } reason ? $"“{video.Label}” cannot open yet. {reason}"
         : !ReferenceEquals(_model, model) || model.Snapshot.Find(video.Id) is not { } record ? $"“{video.Label}” is no longer in the library."
         : record.IsMissing ? $"The file for “{record.Label}” is missing, so it cannot open."
-        : Trash.Holds(record.Id) ? $"“{record.Label}” is being moved to the Trash."
+        : Trash.Holds(record.Id) ? $"“{record.Label}” is being moved to {PlatformText.TheTrash}."
         : null;
 
     private Task<bool> LeavePagesShowingAsync(IReadOnlyCollection<Guid> videoIds) =>
@@ -380,7 +380,7 @@ public sealed class MainWindowViewModel : ViewModelBase
         if (Jobs.Holds(videoId))
             throw new InvalidOperationException("Wait for the running edit on this video to finish before renaming.");
         if (Trash.Holds(videoId))
-            throw new InvalidOperationException("This video is being moved to the Trash.");
+            throw new InvalidOperationException($"This video is being moved to {PlatformText.TheTrash}.");
         if (model.Snapshot.Find(videoId) is not { } record)
             throw new InvalidOperationException("That video is no longer in the library.");
         if (record.IsMissing)

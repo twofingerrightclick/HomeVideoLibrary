@@ -54,7 +54,8 @@ public sealed partial record MediaTools(string Ffmpeg, string Ffprobe)
     private static async Task<string?> CheckAsync(string executable, string versionArgument, Version minimum)
     {
         if (KnownAvailable.ContainsKey(executable)) return null;
-        var name = Path.GetFileName(executable);
+        // A bundled Windows tool is found as ffmpeg.exe; the message names the tool.
+        var name = OperatingSystem.IsWindows() ? Path.GetFileNameWithoutExtension(executable) : Path.GetFileName(executable);
         MediaProcessResult result;
         try { result = await new MediaProcess().RunAsync(executable, [versionArgument], ProbeTimeout); }
         catch (Exception exception) when (exception is InvalidOperationException or TimeoutException or IOException)
@@ -90,6 +91,12 @@ public sealed partial record MediaTools(string Ffmpeg, string Ffprobe)
                 if (File.Exists(candidate))
                     return candidate;
             }
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            // The packaged app carries its own tools, so an older copy on PATH never replaces them.
+            var bundled = Path.GetFullPath(Path.Combine(applicationDirectory ?? AppContext.BaseDirectory, "native", "bin", name + ".exe"));
+            if (File.Exists(bundled)) return bundled;
         }
         return name;
     }

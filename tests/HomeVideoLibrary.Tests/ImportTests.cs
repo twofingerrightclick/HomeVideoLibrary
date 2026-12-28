@@ -53,7 +53,7 @@ public abstract class ImportTestBase(ImportFixture fixture) : IDisposable
     protected async Task<string[]> VideoPacketHashesAsync(string path) =>
         (await new MediaProcess().RunAsync(_tools.Ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_data_hash", "MD5",
             "-show_entries", "packet=data_hash", "-of", "csv=p=0", path], TimeSpan.FromSeconds(30)))
-        .StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        .StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     protected async Task<string> ExtractTagsAsync(string mkv)
     {
@@ -450,7 +450,7 @@ public sealed class ImportMediaFormatsTests(ImportFixture fixture) : ImportTestB
 
         var probe = await new MediaProcess().RunAsync(_tools.Ffprobe, ["-v", "error", "-select_streams", "v", "-show_entries", "stream=index",
             "-of", "csv=p=0", catalog.GetVideoPath(result.Video!.RelativePath)], TimeSpan.FromSeconds(30));
-        Assert.Single(probe.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        Assert.Single(probe.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         Assert.Contains(result.Warnings, warning => warning.Contains("Cover art", StringComparison.Ordinal));
     }
 

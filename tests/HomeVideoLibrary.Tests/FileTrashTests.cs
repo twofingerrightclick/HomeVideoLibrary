@@ -39,13 +39,25 @@ public sealed class FileTrashTests : IDisposable
         finally { await HdiutilAsync("detach", "-force", mount); }
     }
 
-    /// <summary>Runs only on macOS with <c>HVL_REAL_TRASH=1</c>: it mounts a disk image and drives Finder's Trash, which a
-    /// routine test run must not do.</summary>
+    [RealTrashFact(windows: true)]
+    public async Task TheRecycleBinTakesAFileAndSaysSo()
+    {
+        var file = CreateFile(Path.Combine(_root, "Família vidéos", "tape one.mkv"));
+
+        // Windows asks before deleting outright; without a person to answer, that would wait forever.
+        var result = await Task.Run(() => FileTrash.ForCurrentPlatform().MoveToTrash(file)).WaitAsync(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(TrashResult.Trashed, result);
+        Assert.False(File.Exists(file));
+    }
+
+    /// <summary>Runs only with <c>HVL_REAL_TRASH=1</c>, on the platform it is for: it uses the real Trash or Recycle Bin (on
+    /// macOS, of a mounted disk image), which a routine test run must not do.</summary>
     private sealed class RealTrashFactAttribute : FactAttribute
     {
-        public RealTrashFactAttribute()
+        public RealTrashFactAttribute(bool windows = false)
         {
-            if (!OperatingSystem.IsMacOS()) Skip = "The real Trash is tested on macOS only.";
+            if (!(windows ? OperatingSystem.IsWindows() : OperatingSystem.IsMacOS())) Skip = "Tests another platform's real Trash.";
             else if (Environment.GetEnvironmentVariable("HVL_REAL_TRASH") != "1") Skip = "Set HVL_REAL_TRASH=1 to use the real Trash.";
         }
     }
