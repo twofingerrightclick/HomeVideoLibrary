@@ -144,6 +144,11 @@ Strictly `0px` sharp corners on every window, button, title bar, input, diagram 
 - **Collapsed State:** Single-row `1px solid #ecece8` header bar showing `▸`, title, and `[+]` toggle box; inverts on hover.
 - **Expanded State:** Header transitions to horizontal pinstripes with `[-]` toggle box and reveals the 1px-bordered content body underneath.
 
+### Download Cards
+- **Layout:** macOS and Windows sit side by side at equal weight (`1px solid #ecece8`, `#090a0b` fill, `20px` padding) and stack below `1024px`. Linux follows in a smaller `1px solid #323436` text row.
+- **Beta Label:** Windows always carries an outlined mono `BETA` chip beside its heading.
+- **States:** With a download, the card shows the version chip, date and size, primary button, file name, and a link to that release's checksums on GitHub; Windows adds the SmartScreen note. Without one, a plain sentence replaces them. Never show a disabled or placeholder button.
+
 ### Hero Television
 - **Cabinet:** The only rounded shape on the site, because it depicts an object. `1px` chalk outline, 50% dither, pinstripe speaker, antenna and feet.
 - **Screen:** Rounded to follow the cabinet. A WebGL canvas draws the app recording with slight curvature, faint scanlines and the CRT beam switch-on used by the WindowShade palettes. Keep the curvature low enough to read the app's text.

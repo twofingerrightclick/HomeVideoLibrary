@@ -5,18 +5,25 @@ import WhyLongplaySection from '../components/WhyLongplaySection.astro';
 import DownloadSection from '../components/DownloadSection.astro';
 import BlogPreviewSection from '../components/BlogPreviewSection.astro';
 import FaqSection, { faqItems } from '../components/FaqSection.astro';
+import { pickLatestRelease } from '../lib/releases';
+import { fetchReleasesAtBuild } from '../lib/releases.server';
 import { GITHUB_PROFILE_URL, GITHUB_RELEASES_URL, GITHUB_REPO_URL, withBase } from '../lib/urls';
 
 const homeUrl = Astro.site ? new URL(withBase('/'), Astro.site).toString() : 'https://twofingerrightclick.github.io/HomeVideoLibrary/';
+
+const releases = await fetchReleasesAtBuild(import.meta.env.GITHUB_TOKEN);
+const hasWindowsBeta = releases !== null && pickLatestRelease(releases, 'windows') !== null;
 
 const softwareSchema = {
   '@context': 'https://schema.org',
   '@type': 'SoftwareApplication',
   name: 'Longplay (Home Video Library)',
   applicationCategory: 'MultimediaApplication',
-  operatingSystem: 'macOS, Windows, Linux',
+  operatingSystem: hasWindowsBeta
+    ? 'macOS 15 or later (Apple Silicon), Windows 10 or 11 x64 (beta), Linux (build from source)'
+    : 'macOS 15 or later (Apple Silicon), Linux (build from source)',
   description:
-    'Free, open-source cross-platform offline home video library for macOS, Windows, and Linux. Organize digitized VHS, Hi8, MiniDV, and family movies into standard MKV files with embedded chapters, tags, and thumbnails plus a plain SQLite catalog.',
+    'Free, open-source offline home video library for macOS, Windows (beta), and Linux. Organize digitized VHS, Hi8, MiniDV, and family movies into standard MKV files with embedded chapters, tags, and thumbnails plus a plain SQLite catalog.',
   url: homeUrl,
   downloadUrl: GITHUB_RELEASES_URL,
   codeRepository: GITHUB_REPO_URL,
@@ -49,7 +56,7 @@ const faqSchema = {
 
 <BaseLayout
   title="Longplay — Free Home Video Library for Family Movies & VHS"
-  description="Cross-platform offline home video library for macOS, Windows, and Linux. Organize digitized VHS, Hi8, MiniDV, and family videos in standard MKV files with chapters and tags—no cloud, no lock-in."
+  description="Offline home video library for macOS, Windows (beta), and Linux. Organize digitized VHS, Hi8, MiniDV, and family videos in standard MKV files with chapters and tags—no cloud, no lock-in."
   jsonLd={[softwareSchema, faqSchema]}
 >
   <Hero />

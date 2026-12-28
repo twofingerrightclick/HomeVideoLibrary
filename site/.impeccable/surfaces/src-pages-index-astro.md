@@ -13,8 +13,8 @@ related_targets: ["src/layouts/BaseLayout.astro","src/styles/global.css"]
 - **Visual World:** Dark Mode One-Bit Desktop (`medium-native-one-bit-desktop`, seed `1f95c14f`)
 
 ## Audience & Job
-- Family VHS/home-video owners seeking a trustworthy macOS app to download right away, and tech-savvy archivists verifying MKV + SQLite portability.
-- Primary action: Download Longplay for macOS (Apple Silicon) via live GitHub Releases, or inspect MKV/SQLite proof one click away.
+- Family VHS/home-video owners seeking a trustworthy macOS or Windows (beta) app to download right away, and tech-savvy archivists verifying MKV + SQLite portability.
+- Primary action: Download Longplay for macOS (Apple Silicon) or Windows (beta, x64) via live GitHub Releases, or inspect MKV/SQLite proof one click away.
 
 ## Compositional & System Commitments (from approved comp)
 - **Palette:** Deep matte black `#090a0b`, chalk-white `#ecece8` for 1px borders/ink/inverted buttons, muted chalk `#a8a8a3` for secondary copy, ordered 1-bit stipple dithers for desktop ground and diagram tiles. Zero soft blurred shadows, zero neon glows, zero gradients. Full-color reserved strictly for real desktop app screenshots.
@@ -22,7 +22,7 @@ related_targets: ["src/layouts/BaseLayout.astro","src/styles/global.css"]
 - **Typography:** Condensed bold uppercase `Roboto Condensed` (self-hosted) for display headlines and primary CTA; clean readable sans for body copy; monospace for file paths, `.mkv` filenames, and release tags. No eyebrows/kickers or section numbers.
 - **First Viewport (60/40 Split Inspector Desk):**
   - Top sticky 1-bit menu bar: `Longplay` left; `Blog`, `About`, `Terms`, `GitHub` right.
-  - Left ~60% primary showcase window (`Longplay — Home Video Library`): bold headline, concise 1-sentence pitch, inverted white `DOWNLOAD FOR MACOS` primary button with crisp 1px outer offset frame, and real `hero-library.jpg` screenshot inside a 1px white bezel.
+  - Left ~60% primary showcase window (`Longplay — Home Video Library`): bold headline, concise 1-sentence pitch, inverted white `DOWNLOAD FOR MACOS` primary button with crisp 1px outer offset frame, secondary `WINDOWS BETA` button, and real `hero-library.jpg` screenshot inside a 1px white bezel.
   - Right ~40% inspector rail: stacked collapsible WindowShade palettes (`Inside .mkv — Portable Files` open by default with 1-bit 4-tile MKV diagram + expandable folder/SQLite proof; `Tape Shelf & Previews`, `Chapters & Moments`, `Search, Albums & Light Editing`, `Download & Releases` collapsed by default `[+]` so the home page stays calm and simple).
 - **Below the Fold:**
   - Compact 1-bit Download & Releases window (`#download`) preserving full live GitHub Releases hydration and expandable `<details>` release notes (all collapsed by default except latest, or cleanly compact).
