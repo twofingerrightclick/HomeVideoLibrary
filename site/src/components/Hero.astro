@@ -1,6 +1,6 @@
 ---
 import { Image } from 'astro:assets';
-import heroLibrary from '../assets/images/hero-library.jpg';
+import HeroTv from './HeroTv.astro';
 import cropSpines from '../assets/images/crop-spines.jpg';
 import cropChaptersInspector from '../assets/images/crop-chapters-inspector.jpg';
 import cropTransportDeck from '../assets/images/crop-transport-deck.jpg';
@@ -50,29 +50,24 @@ const mkvBreakdown = [
         </h1>
 
         <p class="mt-4 max-w-lg text-base leading-relaxed text-ink-dim">
-          A cross-platform, offline home video library for macOS, Windows, and Linux. Organize digitized VHS, Hi8, MiniDV, and camcorder tapes into standard <code class="border border-rule bg-surface px-1 py-0.5 font-mono text-xs text-ink">.mkv</code> files with chapters, tags, and artwork stored inside—on your computer, external drive, or NAS.
+          An offline home video library for macOS, Windows (beta), and Linux. Organize digitized VHS, Hi8, MiniDV, and camcorder tapes into standard <code class="border border-rule bg-surface px-1 py-0.5 font-mono text-xs text-ink">.mkv</code> files with chapters, tags, and artwork stored inside—on your computer, external drive, or NAS.
         </p>
 
         <div class="mt-6 flex flex-wrap items-center gap-4">
           <a href="#download" class="bit-btn-primary">
             Download for macOS
           </a>
+          <a href="#download-windows" class="bit-btn">
+            Windows Beta
+          </a>
           <p class="font-mono text-xs leading-snug text-ink-muted">
-            Free &amp; open source · Cross-platform<br />
-            Windows &amp; Linux pre-built coming soon (source available now)
+            Free &amp; open source<br />
+            Linux: build from source
           </p>
         </div>
 
-        <div class="mt-7 border border-ink bg-desk">
-          <Image
-            src={heroLibrary}
-            alt="Longplay desktop app showing a chronological shelf of VHS tapes with handwritten labels, month markers, and a left sidebar with search and family albums"
-            widths={[720, 1120, 1600]}
-            sizes="(max-width: 1024px) 100vw, 640px"
-            loading="eager"
-            fetchpriority="high"
-            class="block h-auto w-full"
-          />
+        <div class="mt-5">
+          <HeroTv />
         </div>
       </div>
     </div>
@@ -339,10 +334,10 @@ const mkvBreakdown = [
         <div class="bit-shade-body">
           <div class="bit-shade-inner space-y-3.5 p-5 text-sm leading-relaxed text-ink-dim">
             <p>
-              Longplay is cross-platform (macOS, Windows, and Linux). The pre-built Apple Silicon macOS bundle (<strong class="text-ink">macOS 15+</strong>) ships self-contained with .NET, FFmpeg, MKVToolNix, and LibVLC included—plus automatic updates via GitHub Releases.
+              The macOS app runs on Apple Silicon Macs with <strong class="text-ink">macOS 15+</strong>. It includes .NET, FFmpeg, MKVToolNix, and LibVLC, and updates automatically from GitHub Releases.
             </p>
             <p class="text-xs">
-              Pre-built Windows and Linux installers are coming soon—you can grab the source code and build your own today with the .NET 10 SDK.
+              The Windows version is a beta for 64-bit Windows 10 and 11. The download section shows whether an installer is available. On Linux, build from source with the .NET 10 SDK.
             </p>
             <div class="flex flex-wrap items-center gap-3 border-t border-rule pt-3">
               <a href="#download" class="bit-btn">

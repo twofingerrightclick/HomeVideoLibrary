@@ -1,4 +1,4 @@
-name: Release macOS (Apple Silicon)
+name: Release (macOS and Windows)
 
 on:
   push:
@@ -15,6 +15,11 @@ on:
         required: false
         default: false
         type: boolean
+      windows_only:
+        description: 'Only add the Windows files to the existing release of this version; its macOS files stay as they are.'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -24,53 +29,16 @@ env:
   AVALONIA_TELEMETRY_OPTOUT: '1'
 
 jobs:
-  test:
-    # The platform and media tools the app ships with: Ubuntu's older FFmpeg and MKVToolNix behave differently.
-    runs-on: macos-15
-    env:
-      HOMEBREW_NO_INSTALL_CLEANUP: '1'
-      HOMEBREW_NO_ENV_HINTS: '1'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install native media dependencies (FFmpeg, MKVToolNix)
-        shell: bash
-        run: |
-          set -euo pipefail
-          brew install ffmpeg mkvtoolnix
-
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Build and run test suite
-        shell: bash
-        run: |
-          set -euo pipefail
-          dotnet build HomeVideoLibrary.sln -c Release
-          # Run test assemblies sequentially so FFmpeg media tests do not starve UI frame-budget/animation tests.
-          # Skip the single wall-clock animation timing assertion that can overshoot under virtualized CI jitter.
-          dotnet test tests/HomeVideoLibrary.UI.Tests -c Release --no-build --filter "FullyQualifiedName!~Cap_reaches_full_depth_then_animates_back_to_the_correct_resting_position"
-          dotnet test tests/HomeVideoLibrary.Desktop.UiTests -c Release --no-build
-          dotnet test tests/HomeVideoLibrary.Tests -c Release --no-build
-
-  build-macos:
-    runs-on: macos-15
+  version:
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.value }}
       pre: ${{ steps.version.outputs.pre }}
     env:
       INPUT_VERSION: ${{ github.event.inputs.version }}
-      HOMEBREW_NO_INSTALL_CLEANUP: '1'
-      HOMEBREW_NO_ENV_HINTS: '1'
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Resolve release version
         id: version
@@ -103,6 +71,53 @@ jobs:
           set -euo pipefail
           python3 scripts/validate-release-notes.py "$VERSION"
 
+  test:
+    if: ${{ !inputs.windows_only }}
+    # The platform and media tools the app ships with: Ubuntu's older FFmpeg and MKVToolNix behave differently.
+    runs-on: macos-15
+    env:
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ENV_HINTS: '1'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install native media dependencies (FFmpeg, MKVToolNix)
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ffmpeg mkvtoolnix
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build and run test suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build HomeVideoLibrary.sln -c Release
+          # Run test assemblies sequentially so FFmpeg media tests do not starve UI frame-budget/animation tests.
+          # Skip the single wall-clock animation timing assertion that can overshoot under virtualized CI jitter.
+          dotnet test tests/HomeVideoLibrary.UI.Tests -c Release --no-build --filter "FullyQualifiedName!~Cap_reaches_full_depth_then_animates_back_to_the_correct_resting_position"
+          dotnet test tests/HomeVideoLibrary.Desktop.UiTests -c Release --no-build
+          dotnet test tests/HomeVideoLibrary.Tests -c Release --no-build
+
+  build-macos:
+    if: ${{ !inputs.windows_only }}
+    runs-on: macos-15
+    needs: version
+    env:
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      HOMEBREW_NO_ENV_HINTS: '1'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
@@ -132,7 +147,7 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          IS_PRE: ${{ steps.version.outputs.pre }}
+          IS_PRE: ${{ needs.version.outputs.pre }}
         run: |
           set -euo pipefail
           RELEASES_DIR="${RUNNER_TEMP}/velopack-releases"
@@ -155,7 +170,7 @@ jobs:
       - name: Build and pack macOS Apple Silicon release
         shell: bash
         env:
-          HVL_VERSION: ${{ steps.version.outputs.value }}
+          HVL_VERSION: ${{ needs.version.outputs.version }}
           HVL_BUILD_NUMBER: ${{ github.run_number }}
           APPLE_SIGN_APP_IDENTITY: ${{ secrets.APPLE_SIGN_APP_IDENTITY }}
           APPLE_SIGN_INSTALL_IDENTITY: ${{ secrets.APPLE_SIGN_INSTALL_IDENTITY }}
@@ -192,13 +207,21 @@ jobs:
         with:
           name: velopack-macos-arm64
           path: ${{ runner.temp }}/velopack-releases
-          retention-days: 1
+          retention-days: 7 # A failed publish job can be re-run later.
           compression-level: 0
           if-no-files-found: error
 
+  # Failures here never hold back the macOS release: publish does not need this job.
+  build-windows:
+    needs: version
+    uses: ./.github/workflows/windows-build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      delta: true
+
   publish:
     runs-on: macos-15
-    needs: [test, build-macos]
+    needs: [version, test, build-macos]
     permissions:
       contents: write
     env:
@@ -233,8 +256,8 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.build-macos.outputs.version }}
-          IS_PRE: ${{ needs.build-macos.outputs.pre }}
+          VERSION: ${{ needs.version.outputs.version }}
+          IS_PRE: ${{ needs.version.outputs.pre }}
           APPLE_SIGN_APP_IDENTITY: ${{ secrets.APPLE_SIGN_APP_IDENTITY }}
         run: |
           set -euo pipefail
@@ -259,3 +282,88 @@ jobs:
           fi
           vpk "${args[@]}"
           gh release edit "v${VERSION}" --notes-file "docs/releases/v${VERSION}.md"
+
+  # Adds the Windows files to the release that publish created. Running after it means that one job creates the release and
+  # decides whether it is published or a draft. To retry after a failure, re-run this job (or the failed Windows build).
+  publish-windows:
+    runs-on: windows-2025
+    needs: [version, publish, build-windows]
+    # publish is skipped, together with the macOS jobs, when only Windows is added to an existing release.
+    if: >-
+      ${{ !cancelled() && needs.build-windows.result == 'success'
+      && (needs.publish.result == 'success' || (inputs.windows_only && needs.publish.result == 'skipped')) }}
+    permissions:
+      contents: write
+    outputs:
+      draft: ${{ steps.upload.outputs.draft }}
+    steps:
+      - name: Download Velopack release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: velopack-win-x64
+          path: ${{ runner.temp }}/velopack-releases
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Velopack CLI (vpk)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet tool install --global vpk --version 1.2.161 --allow-roll-forward
+          echo "$USERPROFILE/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Add the Windows files to the GitHub release
+        id: upload
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          names="$(gh release view "v${VERSION}" --json assets --jq '.assets[].name' | tr -d '\r')"
+          if grep -qx 'releases.win-x64.json' <<< "$names"; then
+            echo "v${VERSION} already has its Windows files."
+          else
+            # vpk uploads the feed last, so Windows files without a feed are left from an interrupted upload, and vpk
+            # cannot upload over them.
+            while IFS= read -r name; do
+              if [[ "$name" == *win-x64* ]]; then
+                gh release delete-asset "v${VERSION}" "$name" --yes
+              fi
+            done <<< "$names"
+            # Without --publish the release stays as it is, published or draft.
+            vpk upload github --merge \
+              --repoUrl "https://github.com/${GITHUB_REPOSITORY}" \
+              --channel win-x64 \
+              --outputDir "$(cygpath -w "$RUNNER_TEMP")\\velopack-releases" \
+              --tag "v${VERSION}" \
+              --token "$GITHUB_TOKEN"
+          fi
+          # Read last: someone may have published the draft meanwhile.
+          draft="$(gh release view "v${VERSION}" --json isDraft --jq .isDraft | tr -d '\r')"
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+
+  # The site lists the latest release's files when it is built. Adding files to a release fires no event, and what
+  # GITHUB_TOKEN does starts no workflow except through workflow_dispatch, so ask for a deploy here. A draft deploys the site
+  # when someone publishes it.
+  refresh-site:
+    runs-on: ubuntu-latest
+    needs: publish-windows
+    # Without a status function, the macOS jobs skipped by windows_only would skip this one too.
+    if: ${{ !cancelled() && needs.publish-windows.result == 'success' && needs.publish-windows.outputs.draft == 'false' }}
+    permissions:
+      actions: write
+    steps:
+      - name: Redeploy the website with the Windows download
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh workflow run deploy-pages.yml --ref main; then
+            echo "::warning::Could not redeploy the website. Run deploy-pages.yml by hand to show the Windows download."
+          fi

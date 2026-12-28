@@ -227,7 +227,7 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
     private async Task<EditSource> ProbeUncachedAsync(string path, CancellationToken cancellationToken)
     {
         var identify = await process.RunAsync(tools.MkvMerge, ["-J", path], ProbeTimeout, cancellationToken);
-        if (identify.ExitCode > 1)
+        if (!identify.MkvToolNixSucceeded)
             throw new InvalidDataException("The video is not a readable MKV. " + MediaErrors.Summarize(identify.StandardOutput));
         var mkv = MkvInfo.Parse(identify.StandardOutput);
         if (!mkv.Tracks.Any(track => track.Type == "video"))
@@ -259,7 +259,7 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
     {
         var start = from < TimeSpan.Zero ? TimeSpan.Zero : from;
         // An absolute end: ffprobe counts a relative one from the keyframe it seeks back to, which can be long before the start.
-        var interval = Seconds(start) + "%" + (length is { } span ? Seconds(from + span) : "");
+        var interval = length is { } span ? $"{Seconds(start)}%{Seconds(from + span)}" : IntervalToEnd(start);
         var packets = new List<VideoPacket>();
         var lines = new LineSplitter(line =>
         {
@@ -332,7 +332,7 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
             if (pts >= videoPts.Max()) lastVideoDuration = packetDuration;
         });
         var arguments = new List<string> { "-v", "error" };
-        if (duration > EndScan) arguments.AddRange(["-read_intervals", Seconds(start + duration - EndScan) + "%"]);
+        if (duration > EndScan) arguments.AddRange(["-read_intervals", IntervalToEnd(start + duration - EndScan)]);
         arguments.AddRange(["-show_entries", "packet=stream_index,pts_time,duration_time", "-of", "csv=p=0", path]);
         var result = await process.RunAsync(tools.Ffprobe, arguments, ProbeTimeout, cancellationToken, lines.Append);
         lines.Append("\n");
@@ -360,6 +360,11 @@ internal sealed class MediaProbe(MediaTools tools, MediaProcess process)
     }
 
     public static string Seconds(TimeSpan value) => value.TotalSeconds.ToString("0.######", CultureInfo.InvariantCulture);
+
+    /// <summary>An ffprobe read interval from <paramref name="start"/> to the end of the file. The end is a time no file
+    /// reaches, never left open: ffprobe (at least up to 9.1) leaves an open interval's end fields uninitialized, so it could stop at any
+    /// packet, or before the first, and still exit with 0.</summary>
+    internal static string IntervalToEnd(TimeSpan start) => Seconds(start) + "%1000000000";
 
     private static bool TryParseSeconds(string? text, out TimeSpan value)
     {

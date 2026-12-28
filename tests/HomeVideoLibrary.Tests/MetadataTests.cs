@@ -501,9 +501,35 @@ public sealed class MetadataSafetyTests(MetadataFixture fixture) : MetadataTestB
             var snapshot = Assert.Single(Directory.GetDirectories(MatroskaMetadataService.RecoveryDirectory(catalog.Paths)));
             Assert.Contains(snapshot, error.Message);
             Assert.Contains("Original", await File.ReadAllTextAsync(Path.Combine(snapshot, "tags.xml")));
-            Assert.Contains(path, await File.ReadAllTextAsync(Path.Combine(snapshot, "snapshot.json")));
+            using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(snapshot, "snapshot.json")));
+            Assert.Equal(path, json.RootElement.GetProperty("VideoPath").GetString());
         }
         finally { File.SetAttributes(path, FileAttributes.Normal); }
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, true)] // Completed with warnings.
+    [InlineData(2, false)]
+    [InlineData(139, false)] // Killed by SIGSEGV.
+    [InlineData(unchecked((int)0xC0000005), false)] // Access violation on Windows.
+    public void MkvToolNixSucceedsOnlyWithItsTwoSuccessCodes(int exitCode, bool succeeded) =>
+        Assert.Equal(succeeded, new MediaProcessResult(exitCode, "", "").MkvToolNixSucceeded);
+
+    [Fact]
+    public async Task ACrashedExtractionFailsTheReadInsteadOfReturningEmptyMetadata()
+    {
+        var (catalog, video) = await CreateVideoAsync();
+        await new MatroskaMetadataService(catalog, _tools).SaveAsync(video, VideoMetadata.Empty with { Title = "Keep me" });
+        var crashing = Path.Combine(_root, OperatingSystem.IsWindows() ? "mkvextract.cmd" : "mkvextract");
+        await File.WriteAllTextAsync(crashing, OperatingSystem.IsWindows() ? "@exit -1073741819\r\n" : "#!/bin/sh\nexit 139\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(crashing, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var service = new MatroskaMetadataService(catalog, _tools with { MkvExtract = crashing });
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.ReadAsync(video));
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.SaveAsync(video, VideoMetadata.Empty with { Description = "New" }));
+
+        Assert.Equal("Keep me", (await new MatroskaMetadataService(catalog, _tools).ReadAsync(video)).Title);
     }
 
     [Fact]

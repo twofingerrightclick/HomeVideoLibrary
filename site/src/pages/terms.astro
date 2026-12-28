@@ -13,20 +13,26 @@ const builtWithTools: BuiltWithItem[] = [
   {
     name: 'VLC & LibVLC (VideoLAN)',
     role: 'Native video and audio playback engine, accessed through LibVLCSharp.',
-    license: 'LGPL-2.1-or-later (full VLC plugins tree includes additional GPL and third-party components)',
+    license: 'LGPL-2.1-or-later (full VLC plugins tree includes additional GPL and third-party components). Windows beta: 3.0.24, VideoLAN’s NuGet build',
     url: 'https://www.videolan.org/legal.html',
   },
   {
     name: 'FFmpeg & ffprobe',
     role: 'Media inspection, stream-copy MKV conversion, trimming, splitting, merging, and frame capture.',
-    license: 'GPL-3.0-or-later in the macOS bundle',
+    license: 'GPL-3.0-or-later in the macOS and Windows (beta) bundles. Windows beta: 9.0.2, gyan.dev essentials build',
     url: 'https://ffmpeg.org/legal.html',
   },
   {
     name: 'MKVToolNix',
-    role: 'Reading and writing standard Matroska chapters, tags, and embedded thumbnail attachments (includes QtCore as a dynamic dependency).',
-    license: 'GPL-2.0-or-later (QtCore under LGPL-3.0)',
+    role: 'Reading and writing standard Matroska chapters, tags, and embedded thumbnail attachments (includes Qt).',
+    license: 'GPL-2.0-or-later (QtCore under LGPL-3.0 in the macOS bundle). Windows beta: 103.0, publisher’s build',
     url: 'https://mkvtoolnix.download/',
+  },
+  {
+    name: 'OpenAL Soft',
+    role: 'Audio library for the app’s interface sounds.',
+    license: 'LGPL-2.0-or-later. Windows beta: 1.23.1, publisher’s build',
+    url: 'https://openal-soft.org/',
   },
   {
     name: 'SQLite',
@@ -36,7 +42,7 @@ const builtWithTools: BuiltWithItem[] = [
   },
   {
     name: 'Avalonia UI & .NET 10',
-    role: 'Cross-platform desktop UI framework and runtime powering the macOS, Windows, and Linux codebase.',
+    role: 'Cross-platform desktop UI framework and runtime powering the macOS, Windows (beta), and Linux versions.',
     license: 'MIT',
     url: 'https://avaloniaui.net/',
   },
@@ -111,7 +117,7 @@ const builtWithTools: BuiltWithItem[] = [
           </p>
           <p class="border border-ink bg-desk p-4 text-xs leading-relaxed text-ink">
             <strong class="font-mono uppercase">Back up your originals:</strong>{' '}
-            Longplay is designed to leave source files untouched during import and editing, and moves deleted files to your system Trash first. Even so, family recordings are irreplaceable. Always keep at least one independent backup of your library folder on a separate drive or archive.
+            Longplay is designed to leave source files untouched during import and editing, and moves deleted files to the Trash (Recycle Bin on Windows) first. Even so, family recordings are irreplaceable. Always keep at least one independent backup of your library folder on a separate drive or archive.
           </p>
         </article>
 
@@ -161,15 +167,23 @@ const builtWithTools: BuiltWithItem[] = [
               rel="noopener noreferrer"
               class="text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
             >
-              Third-party native notices →
+              macOS third-party notices →
             </a>
             <a
-              href={`${GITHUB_REPO_URL}/tree/main/docs/licenses`}
+              href={`${GITHUB_REPO_URL}/blob/main/docs/windows-third-party.txt`}
               target="_blank"
               rel="noopener noreferrer"
               class="text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
             >
-              Bundled license texts →
+              Windows (beta) third-party notices →
+            </a>
+            <a
+              href={`${GITHUB_REPO_URL}/tree/main/docs/licenses/macos`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-ink underline underline-offset-4 hover:bg-ink hover:text-desk hover:no-underline px-1 py-0.5"
+            >
+              macOS bundled license texts →
             </a>
             <a
               href={GITHUB_REPO_URL}

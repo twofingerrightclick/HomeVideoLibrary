@@ -650,8 +650,8 @@ public sealed class TrimPanelViewModel : ViewModelBase, IDisposable
         PostEditHeading = isSplit ? "SPLIT COPIES READY" : copy + " READY";
         PostEditStatusText = job.StatusText;
         PostEditHint = isSplit
-            ? "Preview either copy, rename any video, or move the original to Trash."
-            : "Preview your new copy, rename either video, or move the original to Trash.";
+            ? $"Preview either copy, rename any video, or move the original {PlatformText.ToTrash}."
+            : $"Preview your new copy, rename either video, or move the original {PlatformText.ToTrash}.";
         PostEditOutputs = rows;
         PostEditOriginal = new EditableVideoRowViewModel(source, "ORIGINAL", isOutput: false,
             renameAsync: rename, trashAsync: trash);

@@ -7,6 +7,9 @@ https://raw.githubusercontent.com/videolan/vlc/3.0.24/COPYING
 VLC-COPYING.LIB.txt
 https://raw.githubusercontent.com/videolan/vlc/3.0.24/COPYING.LIB
 
+OpenAL-Soft-COPYING.txt
+https://raw.githubusercontent.com/kcat/openal-soft/1.23.1/COPYING
+
 LGPL-2.1.txt
 https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt
 

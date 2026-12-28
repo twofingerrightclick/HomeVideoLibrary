@@ -90,7 +90,7 @@ public sealed class MergePageViewModel : PageViewModel
         SelectAllSourcesCommand = new RelayCommand(() => SetAllTrashSelection(true), () => HasUnselectedTrashableSources);
         ClearSourceSelectionCommand = new RelayCommand(() => SetAllTrashSelection(false), () => SelectedForTrashCount > 0);
         TrashSelectedCommand = new AsyncCommand(_ => TrashSelectedSourcesAsync(), () => SelectedForTrashCount > 0,
-            onError: exception => SetPreviewStatus(exception.Message), context: "Move originals to Trash");
+            onError: exception => SetPreviewStatus(exception.Message), context: $"Move originals {PlatformText.ToTrash}");
         OpenMergedCommand = new AsyncCommand(_ => OpenMergedVideoAsync(),
             () => IsMerged && _mergedVideoId is not null && _edits.PostEdit is not null && MergedOutputRow is not { IsTrashed: true },
             onError: exception => SetPreviewStatus(exception.Message), context: "Open merged video");
@@ -171,13 +171,13 @@ public sealed class MergePageViewModel : PageViewModel
     public bool HasUnselectedTrashableSources => _sourceCleanupRows.Any(row => !row.IsTrashed && !row.IsSelectedForTrash);
     public string TrashSelectedLabel => SelectedForTrashCount switch
     {
-        0 => "TRASH SELECTED",
-        1 => "TRASH 1 ORIGINAL",
-        var n => $"TRASH {n} ORIGINALS",
+        0 => $"{PlatformText.TrashKey} SELECTED",
+        1 => $"{PlatformText.TrashKey} 1 ORIGINAL",
+        var n => $"{PlatformText.TrashKey} {n} ORIGINALS",
     };
     public string OriginalsHelperText => HasTrashableSources
-        ? "Check the merged preview above, rename any video, or move the original clips you no longer need to Trash."
-        : "All original clips have been moved to Trash.";
+        ? $"Check the merged preview above, rename any video, or move the original clips you no longer need {PlatformText.ToTrash}."
+        : $"All original clips have been moved {PlatformText.ToTrash}.";
 
     /// <summary>The page's toolbar has its own LIBRARY key (and Esc).</summary>
     public override bool HasBackKey => true;

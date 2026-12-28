@@ -60,7 +60,7 @@ public sealed class FolderVideoDiscovery
             // Resolve ancestors too: a library opened through an alias still excludes its physical directory.
             var excluded = ResolveDirectory(libraryRoot);
             var selected = Path.GetFullPath(folder);
-            if ((File.GetAttributes(selected) & FileAttributes.ReparsePoint) != 0)
+            if (IsLink(selected, File.GetAttributes(selected)))
             {
                 result.Skipped++;
                 result.AddIssue($"{selected}: linked folders are skipped. Select the original folder.");
@@ -78,7 +78,7 @@ public sealed class FolderVideoDiscovery
                     token.ThrowIfCancellationRequested();
                     try
                     {
-                        if (IsWithin(directory, excluded) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                        if (IsWithin(directory, excluded) || IsLink(directory, File.GetAttributes(directory)))
                         {
                             result.Skipped++;
                             result.AddIssue($"{directory}: library folder or linked folder skipped.");
@@ -91,7 +91,7 @@ public sealed class FolderVideoDiscovery
                             try
                             {
                                 var attributes = File.GetAttributes(entry);
-                                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                                if (IsLink(entry, attributes))
                                 {
                                     result.Skipped++;
                                     result.AddIssue($"{entry}: link skipped.");
@@ -128,8 +128,18 @@ public sealed class FolderVideoDiscovery
         var path = Path.GetFullPath(source);
         var excluded = ResolveDirectory(libraryRoot);
         for (var current = path; current is not null; current = Path.GetDirectoryName(current))
-            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0) return false;
+            if (IsLink(current, File.GetAttributes(current))) return false;
         return !IsWithin(ResolveDirectory(Path.GetDirectoryName(path)!), excluded);
+    }
+
+    /// <summary>Whether the entry is a symbolic link or junction. Windows also marks ordinary OneDrive files and folders as
+    /// reparse points; those have no link target and hold the user's own videos.</summary>
+    private static bool IsLink(string path, FileAttributes attributes)
+    {
+        if ((attributes & FileAttributes.ReparsePoint) == 0) return false;
+        if (!OperatingSystem.IsWindows()) return true;
+        FileSystemInfo entry = (attributes & FileAttributes.Directory) != 0 ? new DirectoryInfo(path) : new FileInfo(path);
+        return entry.LinkTarget is not null;
     }
 
     private static bool IsAccessError(Exception error) => error is IOException or UnauthorizedAccessException;

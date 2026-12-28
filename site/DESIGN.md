@@ -73,7 +73,7 @@ Detailed technical explanations (MKV anatomy, SQLite catalog structure, shelf pr
 **Key Characteristics:**
 - Pure monochrome dark 1-bit chrome (`#090a0b` and `#ecece8`) with zero neon glows, zero gradients, and zero blurred drop shadows.
 - Strictly 0px sharp corners, 1px solid borders, classic horizontal pinstripe title bars, and `[+]`/`[-]` WindowShade disclosures.
-- Full-color reserved exclusively for real Longplay desktop app screenshots.
+- Full-color reserved exclusively for real Longplay desktop app screenshots and recordings.
 
 ## Colors
 
@@ -143,6 +143,16 @@ Strictly `0px` sharp corners on every window, button, title bar, input, diagram 
 ### WindowShade Inspector Palette
 - **Collapsed State:** Single-row `1px solid #ecece8` header bar showing `▸`, title, and `[+]` toggle box; inverts on hover.
 - **Expanded State:** Header transitions to horizontal pinstripes with `[-]` toggle box and reveals the 1px-bordered content body underneath.
+
+### Download Cards
+- **Layout:** macOS and Windows sit side by side at equal weight (`1px solid #ecece8`, `#090a0b` fill, `20px` padding) and stack below `1024px`. Linux follows in a smaller `1px solid #323436` text row.
+- **Beta Label:** Windows always carries an outlined mono `BETA` chip beside its heading.
+- **States:** With a download, the card shows the version chip, date and size, primary button, file name, and a link to that release's checksums on GitHub; Windows adds the SmartScreen note. Without one, a plain sentence replaces them. Never show a disabled or placeholder button.
+
+### Hero Television
+- **Cabinet:** The only rounded shape on the site, because it depicts an object. `1px` chalk outline, 50% dither, pinstripe speaker, antenna and feet.
+- **Screen:** Rounded to follow the cabinet. A WebGL canvas draws the app recording with slight curvature, faint scanlines and the CRT beam switch-on used by the WindowShade palettes. Keep the curvature low enough to read the app's text.
+- **Controls:** Play/Pause and Full screen; full screen shows the flat original.
 
 ### Navigation
 - **Top Menu Bar:** Sticky `44px` (`h-11`) bar on `#090a0b` with `1px solid #ecece8` bottom border. Left: 1-bit VHS mark + `Longplay`. Right: `Blog`, `About`, `Terms`, `GitHub` (each inverts on hover/active). Mobile collapses into a `Menu` `<details>` dropdown window with Escape and outside-click dismissal.

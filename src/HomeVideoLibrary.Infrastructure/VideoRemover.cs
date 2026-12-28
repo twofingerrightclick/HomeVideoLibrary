@@ -97,7 +97,8 @@ public sealed class VideoRemover
             results.Add(LibraryFiles.Probe(_model.GetVideoPath(record)) switch
             {
                 FilePresence.Absent => new VideoRemoval(id, record.Label, RemovalResult.RemovedFromLibrary),
-                FilePresence.Present => new VideoRemoval(id, record.Label, RemovalResult.Failed, "Its file is there after all; move it to the Trash instead."),
+                FilePresence.Present => new VideoRemoval(id, record.Label, RemovalResult.Failed, OperatingSystem.IsWindows()
+                    ? "Its file is there after all; move it to the Recycle Bin instead." : "Its file is there after all; move it to the Trash instead."),
                 _ => new VideoRemoval(id, record.Label, RemovalResult.Failed, UnreadableFile),
             });
         }

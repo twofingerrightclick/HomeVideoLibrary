@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:HomeVideoLibrary.UI.Controls"
+             xmlns:app="using:HomeVideoLibrary.Desktop"
              xmlns:ui="using:HomeVideoLibrary.UI"
              xmlns:vp="using:HomeVideoLibrary.Desktop.ViewModels.VideoPage"
              x:Class="HomeVideoLibrary.Desktop.Views.VideoPage.TransportDeck"
@@ -110,7 +111,7 @@
         <StackPanel Orientation="Horizontal" Spacing="4">
           <c:PlasticButton Classes="transport" Icon="{StaticResource Page.Icon.Fullscreen}" Command="{Binding Fullscreen.ToggleCommand}" ToolTip.Tip="Fullscreen (F)"/>
           <c:LatchButton Classes="icon" Icon="{StaticResource Vcr.Icon.Info}" IsChecked="{Binding IsInspectorOpen, Mode=TwoWay}"
-                         IsVisible="{Binding !Fullscreen.IsFullscreen}" ToolTip.Tip="Show or hide details (⌘\)"/>
+                         IsVisible="{Binding !Fullscreen.IsFullscreen}" ToolTip.Tip="{x:Static app:PlatformText.DetailsTip}"/>
         </StackPanel>
       </c:LegendFrame>
     </WrapPanel>

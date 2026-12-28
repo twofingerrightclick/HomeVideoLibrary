@@ -23,9 +23,9 @@ internal sealed class MediaCommands(MediaTools tools, MediaProcess process)
                 warnings.Add(line[13..]);
         });
         // English messages, because the append refusal is recognized by its text.
-        var result = await process.RunAsync(tools.MkvMerge, ["--ui-language", "en_US", "--gui-mode", .. arguments], LongRunning, cancellationToken, lines.Append);
+        var result = await process.RunAsync(tools.MkvMerge, ["--ui-language", MediaTools.MkvToolNixEnglish, "--gui-mode", .. arguments], LongRunning, cancellationToken, lines.Append);
         lines.Append("\n");
-        if (result.ExitCode > 1)
+        if (!result.MkvToolNixSucceeded)
         {
             Trace.TraceError($"mkvmerge failed ({result.ExitCode}): {result.StandardOutput} {result.StandardError}");
             throw new InvalidDataException("Video editing failed; originals unchanged. " +
@@ -46,7 +46,7 @@ internal sealed class MediaCommands(MediaTools tools, MediaProcess process)
             .. isProgressive ? ["--set", "interlaced=2"] : Array.Empty<string>()];
         if (settings.Length == 0) return;
         var result = await process.RunAsync(tools.MkvPropEdit, [path, "--edit", "track:v1", .. settings], TimeSpan.FromMinutes(1), cancellationToken);
-        if (result.ExitCode > 1)
+        if (!result.MkvToolNixSucceeded)
             throw new InvalidDataException("Video editing failed; originals unchanged. " + MediaErrors.Summarize(result.StandardOutput));
     }
 

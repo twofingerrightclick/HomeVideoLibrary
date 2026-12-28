@@ -70,10 +70,11 @@ public sealed class HoverStripStoreTests : IDisposable
     {
         var (record, path) = await VideoAsync("cccc");
         var store = new HoverStripStore(Paths, _frames);
+        var changed = 0;
         _frames.BeforeKeyframe = async (mkv, token) =>
         {
-            _frames.BeforeKeyframe = null;
-            await File.AppendAllTextAsync(mkv, " replaced", token);
+            // Frames are captured in parallel, and only the first capture changes the file.
+            if (Interlocked.Exchange(ref changed, 1) == 0) await File.AppendAllTextAsync(mkv, " replaced", token);
         };
 
         Assert.Null(await store.GetOrBuildAsync(record, path, default));

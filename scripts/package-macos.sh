@@ -109,7 +109,7 @@ pathlib.Path(path).write_text(json.dumps({
 PY
 # Retain the resolved managed dependency versions for release/source compliance work.
 python3 "$script_dir/collect-macos-managed-notices.py" \
-  src/HomeVideoLibrary.Desktop/obj/project.assets.json "$app/Contents/Resources/ManagedNotices"
+  src/HomeVideoLibrary.Desktop/obj/project.assets.json "$app/Contents/Resources/ManagedNotices" osx-arm64
 cp "$repo_dir/docs/macos-third-party.txt" "$stage/$package_name/THIRD PARTY.txt"
 cp "$repo_dir/docs/macos-install.txt" "$stage/$package_name/READ ME.txt"
 # Contents/Resources/Native was already thinned, audited, and signed above; process the rest of the app.

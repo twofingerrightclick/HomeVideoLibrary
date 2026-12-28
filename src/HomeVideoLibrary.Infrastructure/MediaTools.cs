@@ -10,8 +10,12 @@ public sealed partial record MediaTools(string Ffmpeg, string Ffprobe)
     public static readonly Version MinimumFfmpeg = new(5, 1);
 
     /// <summary>MKVToolNix 50 has everything the edits use: append with generated chapters, v2 timestamp files and
-    /// <c>--ui-language en_US</c>.</summary>
+    /// <c>--ui-language</c> with <see cref="MkvToolNixEnglish"/>.</summary>
     public static readonly Version MinimumMkvToolNix = new(50, 0);
+
+    /// <summary>MKVToolNix's <c>--ui-language</c> name for English. Its Windows builds know only "en", the others only
+    /// "en_US", and either refuses the other's name.</summary>
+    public static string MkvToolNixEnglish => OperatingSystem.IsWindows() ? "en" : "en_US";
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
     // Only successes are cached: a failure may be a slow first launch or a tool installed while the app runs.
@@ -54,7 +58,8 @@ public sealed partial record MediaTools(string Ffmpeg, string Ffprobe)
     private static async Task<string?> CheckAsync(string executable, string versionArgument, Version minimum)
     {
         if (KnownAvailable.ContainsKey(executable)) return null;
-        var name = Path.GetFileName(executable);
+        // A bundled Windows tool is found as ffmpeg.exe; the message names the tool.
+        var name = OperatingSystem.IsWindows() ? Path.GetFileNameWithoutExtension(executable) : Path.GetFileName(executable);
         MediaProcessResult result;
         try { result = await new MediaProcess().RunAsync(executable, [versionArgument], ProbeTimeout); }
         catch (Exception exception) when (exception is InvalidOperationException or TimeoutException or IOException)
@@ -90,6 +95,12 @@ public sealed partial record MediaTools(string Ffmpeg, string Ffprobe)
                 if (File.Exists(candidate))
                     return candidate;
             }
+        }
+        else if (OperatingSystem.IsWindows())
+        {
+            // The packaged app carries its own tools, so an older copy on PATH never replaces them.
+            var bundled = Path.GetFullPath(Path.Combine(applicationDirectory ?? AppContext.BaseDirectory, "native", "bin", name + ".exe"));
+            if (File.Exists(bundled)) return bundled;
         }
         return name;
     }

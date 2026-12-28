@@ -126,7 +126,7 @@ public abstract class ClipEditingTestBase(ClipEditingFixture fixture) : IDisposa
 
     protected async Task<double[]> VideoTimesAsync(string path) =>
         (await new MediaProcess().RunAsync(_tools.Ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", path],
-            TimeSpan.FromSeconds(30))).StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            TimeSpan.FromSeconds(30))).StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(line => double.Parse(line.TrimEnd(','), CultureInfo.InvariantCulture)).Order().ToArray();
 
     /// <summary>One packet of a track; its time is NaN when it has none of its own.</summary>
@@ -177,7 +177,7 @@ public abstract class ClipEditingTestBase(ClipEditingFixture fixture) : IDisposa
     {
         var result = await new MediaProcess().RunAsync(_tools.Ffprobe, ["-v", "error", "-select_streams", "v:0", "-show_data_hash", "MD5",
             "-show_entries", "packet=pts_time,data_hash", "-of", "csv=p=0", path], TimeSpan.FromSeconds(30));
-        return result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split(','))
+        return result.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(line => line.Split(','))
             .Where(fields => TimeSpan.FromSeconds(double.Parse(fields[0], CultureInfo.InvariantCulture)) is var pts && pts >= from - TimeSpan.FromMilliseconds(1) && pts < to - TimeSpan.FromMilliseconds(1))
             .Select(fields => fields[1]).ToArray();
     }

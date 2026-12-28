@@ -4,6 +4,8 @@ export interface GitHubReleaseAsset {
   name: string;
   browser_download_url: string;
   size: number;
+  /** GitHub reports "uploaded" once complete; a failed upload stays in another state, such as "starter". */
+  state?: string;
 }
 
 export interface GitHubReleaseRaw {
@@ -17,12 +19,15 @@ export interface GitHubReleaseRaw {
   assets: GitHubReleaseAsset[];
 }
 
-export interface PrimaryDownload {
+export type Platform = 'macos' | 'windows';
+
+export interface PlatformDownload {
   url: string;
   label: string;
-  fileName: string | null;
+  fileName: string;
   sizeBytes: number | null;
-  isDirectAsset: boolean;
+  /** The file has to be extracted before the app can be opened. */
+  isArchive: boolean;
 }
 
 export type NoteBlock =
@@ -36,9 +41,15 @@ export interface ReleaseViewModel {
   htmlUrl: string;
   publishedAt: string | null;
   prerelease: boolean;
-  primaryDownload: PrimaryDownload;
+  /** The direct download for each platform, or null when the release has none. */
+  downloads: Record<Platform, PlatformDownload | null>;
   notes: NoteBlock[];
 }
+
+/** Releases fetched per request, enough to find a platform's newest build when recent releases lack one. */
+export const RELEASES_PER_PAGE = 30;
+/** Releases shown in the release history list. */
+export const RELEASE_HISTORY_LIMIT = 10;
 
 const MAX_NOTE_BLOCKS = 10;
 const MAX_LIST_ITEMS = 12;
@@ -48,86 +59,57 @@ function isSafeHttpsUrl(url: string | undefined | null): url is string {
   return typeof url === 'string' && url.startsWith('https://');
 }
 
-function isDownloadableArchive(name: string): boolean {
+const PLATFORM_LABELS: Record<Platform, string> = {
+  macos: 'macOS',
+  windows: 'Windows (Beta)',
+};
+
+/** Asset name endings per platform, most preferred first. */
+const PREFERRED_ENDINGS: Record<Platform, string[]> = {
+  macos: ['.pkg', '.dmg', 'portable.zip', '.zip', '.tar.gz'],
+  windows: ['setup.exe', 'portable.zip', '.zip'],
+};
+
+/**
+ * Identifies the platform an asset is built for, or null when the name doesn't say.
+ * Unlabelled assets are never offered, so one platform can't be handed another's build.
+ */
+function assetPlatform(name: string): Platform | null {
   const lower = name.toLowerCase();
-  if (
-    lower.endsWith('.json') ||
-    lower.endsWith('.nupkg') ||
-    lower === 'releases' ||
-    lower.startsWith('releases.') ||
-    lower.endsWith('.sha256') ||
-    lower.endsWith('.sig')
-  ) {
-    return false;
+  if (/(?:^|[^a-z])linux(?:[^a-z]|$)/.test(lower)) return null;
+  if (/(?:^|[^a-z])win(?:32|64|dows)?(?:[^a-z]|$)/.test(lower) || lower.endsWith('.exe')) {
+    // Only x64 Windows builds are supported.
+    return /arm64|x86(?!_64)|win32/.test(lower) ? null : 'windows';
   }
-  return (
-    lower.endsWith('.pkg') ||
-    lower.endsWith('.dmg') ||
-    lower.endsWith('.zip') ||
-    lower.endsWith('.tar.gz')
-  );
+  if (/osx|macos|darwin/.test(lower) || lower.endsWith('.pkg') || lower.endsWith('.dmg')) return 'macos';
+  return null;
 }
 
-function isMacAssetName(name: string): boolean {
-  const lower = name.toLowerCase();
-  if (lower.endsWith('.pkg') || lower.endsWith('.dmg')) return true;
-  return lower.includes('osx') || lower.includes('macos') || lower.includes('darwin') || lower.includes('arm64');
-}
-
-function isNonMacAssetName(name: string): boolean {
-  const lower = name.toLowerCase();
-  return (
-    /(?:^|[^a-z])(win(?:32|64|dows)?|linux)(?:[^a-z]|$)/.test(lower) ||
-    lower.endsWith('.exe') ||
-    lower.endsWith('.msi') ||
-    lower.endsWith('.appimage')
+export function pickDownload(release: GitHubReleaseRaw, platform: Platform): PlatformDownload | null {
+  const assets = (Array.isArray(release.assets) ? release.assets : []).filter(
+    (a) =>
+      a &&
+      typeof a === 'object' &&
+      typeof a.name === 'string' &&
+      isSafeHttpsUrl(a.browser_download_url) &&
+      (!a.state || a.state === 'uploaded') &&
+      assetPlatform(a.name) === platform
   );
-}
 
-export function pickPrimaryDownload(release: GitHubReleaseRaw): PrimaryDownload {
-  const safeHtmlUrl = isSafeHttpsUrl(release.html_url) ? release.html_url : GITHUB_RELEASES_URL;
-  const assets = Array.isArray(release.assets)
-    ? release.assets.filter(
-        (a): a is GitHubReleaseAsset =>
-          Boolean(
-            a &&
-              typeof a === 'object' &&
-              typeof a.name === 'string' &&
-              isSafeHttpsUrl(a.browser_download_url) &&
-              isDownloadableArchive(a.name)
-          )
-      )
-    : [];
-
-  const macAssets = assets.filter((a) => isMacAssetName(a.name) && !isNonMacAssetName(a.name));
-  const macPool = macAssets.length > 0 ? macAssets : assets.filter((a) => !isNonMacAssetName(a.name));
-
-  const pkg = macPool.find((a) => a.name.toLowerCase().endsWith('.pkg'));
-  const dmg = macPool.find((a) => a.name.toLowerCase().endsWith('.dmg'));
-  const portableZip = macPool.find(
-    (a) => a.name.toLowerCase().includes('portable') && a.name.toLowerCase().endsWith('.zip')
-  );
-  const anyMacZip = macPool.find((a) => a.name.toLowerCase().endsWith('.zip'));
-  const chosen = pkg ?? dmg ?? portableZip ?? anyMacZip ?? macPool[0] ?? assets[0];
-
-  if (chosen) {
-    const labelForMac = isMacAssetName(chosen.name) && !isNonMacAssetName(chosen.name);
-    return {
-      url: chosen.browser_download_url,
-      label: labelForMac ? `Download ${release.tag_name} for macOS` : `Download ${release.tag_name}`,
-      fileName: chosen.name,
-      sizeBytes: typeof chosen.size === 'number' && chosen.size > 0 ? chosen.size : null,
-      isDirectAsset: true,
-    };
+  for (const ending of PREFERRED_ENDINGS[platform]) {
+    const chosen = assets.find((a) => a.name.toLowerCase().endsWith(ending));
+    if (chosen) {
+      return {
+        url: chosen.browser_download_url,
+        label: `Download ${release.tag_name} for ${PLATFORM_LABELS[platform]}`,
+        fileName: chosen.name,
+        sizeBytes: typeof chosen.size === 'number' && chosen.size > 0 ? chosen.size : null,
+        isArchive: /\.(zip|tar\.gz)$/i.test(chosen.name),
+      };
+    }
   }
 
-  return {
-    url: safeHtmlUrl,
-    label: `View ${release.tag_name} on GitHub`,
-    fileName: null,
-    sizeBytes: null,
-    isDirectAsset: false,
-  };
+  return null;
 }
 
 function stripInlineMarkdown(line: string): string {
@@ -248,24 +230,75 @@ export function normalizeReleases(raw: unknown): ReleaseViewModel[] {
       item.tag_name.length > 0
   );
 
-  return published.slice(0, 10).map((release) => ({
+  return published.map((release) => ({
     tagName: release.tag_name,
     title: (release.name && release.name.trim()) || `Longplay ${release.tag_name}`,
     htmlUrl: isSafeHttpsUrl(release.html_url) ? release.html_url : GITHUB_RELEASES_URL,
     publishedAt: typeof release.published_at === 'string' ? release.published_at : null,
     prerelease: Boolean(release.prerelease),
-    primaryDownload: pickPrimaryDownload(release),
+    downloads: {
+      macos: pickDownload(release, 'macos'),
+      windows: pickDownload(release, 'windows'),
+    },
     notes: parseReleaseNotes(release.body),
   }));
 }
 
-export function pickLatestRelease(releases: ReleaseViewModel[]): ReleaseViewModel | null {
-  if (releases.length === 0) return null;
-  return releases.find((r) => !r.prerelease) ?? releases[0];
+/** Newest release that has a download for the platform, preferring stable releases. */
+export function pickLatestRelease(releases: ReleaseViewModel[], platform: Platform): ReleaseViewModel | null {
+  const candidates = releases.filter((r) => r.downloads[platform]);
+  return candidates.find((r) => !r.prerelease) ?? candidates[0] ?? null;
 }
 
+/** Changes whenever the release history list needs to be rendered again. */
 export function releasesFingerprint(releases: ReleaseViewModel[]): string {
-  return releases.map((r) => `${r.tagName}:${r.publishedAt ?? ''}:${r.primaryDownload.url}`).join('|');
+  return releases
+    .map((r) =>
+      [
+        r.tagName,
+        r.publishedAt ?? '',
+        r.prerelease ? 'pre' : '',
+        r.downloads.macos?.url ?? '',
+        r.downloads.windows?.url ?? '',
+      ].join(':')
+    )
+    .join('|');
+}
+
+/** Everything a platform's download card shows, shared by the build-time and client-side renders. */
+export type DownloadCardState =
+  | {
+      status: 'available';
+      tagName: string;
+      /** Release page, where GitHub lists a SHA-256 checksum beside each file. */
+      htmlUrl: string;
+      prerelease: boolean;
+      meta: string;
+      download: PlatformDownload;
+    }
+  /** Releases loaded, but none has a download for this platform. */
+  | { status: 'none' }
+  /** Release data could not be loaded. */
+  | { status: 'unknown' };
+
+export function downloadCardState(releases: ReleaseViewModel[] | null, platform: Platform): DownloadCardState {
+  if (!releases) return { status: 'unknown' };
+  const release = pickLatestRelease(releases, platform);
+  const download = release?.downloads[platform];
+  if (!release || !download) return { status: 'none' };
+  return {
+    status: 'available',
+    tagName: release.tagName,
+    htmlUrl: release.htmlUrl,
+    prerelease: release.prerelease,
+    meta: [formatReleaseDate(release.publishedAt), formatBytes(download.sizeBytes)].filter(Boolean).join(' · '),
+    download,
+  };
+}
+
+export function releaseCountLabel(count: number): string {
+  if (count === 0) return 'No public releases published yet';
+  return `Showing ${count} published release${count === 1 ? '' : 's'}`;
 }
 
 export function formatBytes(bytes: number | null): string {

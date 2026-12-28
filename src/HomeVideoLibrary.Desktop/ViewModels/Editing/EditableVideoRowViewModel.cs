@@ -64,7 +64,7 @@ public sealed class EditableVideoRowViewModel : ViewModelBase
             ? new AsyncCommand(_ => openAsync(Id), () => CanOpen, onError: exception => ErrorMessage = exception.Message, context: "Open video")
             : null;
         TrashCommand = trashAsync is not null && !isOutput
-            ? new AsyncCommand(_ => trashAsync(this), () => CanTrash, onError: exception => ErrorMessage = exception.Message, context: "Move to Trash")
+            ? new AsyncCommand(_ => trashAsync(this), () => CanTrash, onError: exception => ErrorMessage = exception.Message, context: PlatformText.MoveToTrash)
             : null;
 
         if (!string.IsNullOrWhiteSpace(adoptTitleSource) && !string.IsNullOrWhiteSpace(adoptTitleLabel))
@@ -90,8 +90,8 @@ public sealed class EditableVideoRowViewModel : ViewModelBase
     public string TitleInputName => $"Title for {RoleBadge}";
     public string PreviewButtonName => $"Preview {RoleBadge}: {SavedTitle}";
     public string OpenButtonName => $"Open {RoleBadge}: {SavedTitle}";
-    public string TrashButtonName => $"Move {SavedTitle} to Trash";
-    public string SelectForTrashName => $"Select {SavedTitle} to move to Trash";
+    public string TrashButtonName => $"Move {SavedTitle} {PlatformText.ToTrash}";
+    public string SelectForTrashName => $"Select {SavedTitle} to move {PlatformText.ToTrash}";
     public string PreviewTooltip => IsPreviewing ? _activePreviewTooltip : "Preview this video right here";
 
     /// <summary>The title currently persisted in the video's MKV.</summary>

@@ -131,9 +131,14 @@ public sealed class LibVlcPlayback : IVideoPlayback
             return Directory.Exists("/Applications/VLC.app/Contents/MacOS/lib") ? "/Applications/VLC.app/Contents/MacOS/lib" : null;
         }
         if (OperatingSystem.IsWindows())
+        {
+            // LibVLC finds its plugins beside libvlccore.dll, so the directory is all it needs.
+            var bundled = Path.GetFullPath(Path.Combine(applicationDirectory, "native", "vlc"));
+            if (File.Exists(Path.Combine(bundled, "libvlc.dll"))) return bundled;
             return new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }
                 .Select(folder => Path.Combine(Environment.GetFolderPath(folder), "VideoLAN", "VLC"))
                 .FirstOrDefault(candidate => File.Exists(Path.Combine(candidate, "libvlc.dll")));
+        }
         return null;
     }
 

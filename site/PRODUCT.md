@@ -22,7 +22,8 @@ Longplay is not a walled cloud service or proprietary media vault. Every video i
 
 ## Operating Context
 
-- Visitors evaluate the site on desktop and mobile browsers before downloading a macOS Apple Silicon desktop app (or building from source on Windows/Linux).
+- Visitors evaluate the site on desktop and mobile browsers before downloading the macOS app (Apple Silicon) or the Windows beta (x64), or building from source on Linux.
+- The Windows beta ships in the same GitHub releases as macOS, but not every release has a Windows build. The site offers the newest release that has one and says the beta is coming when none does.
 - The site is a static Astro + Tailwind CSS site deployed to GitHub Pages (`https://twofingerrightclick.github.io/HomeVideoLibrary`).
 - Live release metadata and direct download links hydrate from GitHub Releases at build time and refresh client-side from the GitHub Releases API.
 - The home page must stay calm, simple, and scannable: detailed explanations belong behind clean expandable disclosures/drawers linked directly from the key feature elements they support, rather than dumped all at once on the page.
@@ -32,7 +33,8 @@ Longplay is not a walled cloud service or proprietary media vault. Every video i
 - Static Astro 5 + Tailwind CSS v4 site in `site/` (must preserve `ASTRO_SITE` / `ASTRO_BASE` base-path handling via `withBase()`).
 - Must preserve live GitHub Releases download card and expandable release notes (`DownloadSection`).
 - Must preserve all existing routes and content: Home (`/`), Blog index (`/blog/`) and posts (*Why I Built Longplay*, *How to Digitize VHS Tapes at Home*), About (`/about/`, including the candid note and Austen Frostad's bio), and Terms & Licenses (`/terms/`).
-- Must not fabricate testimonials, user counts, benchmarks, pricing, or unverified Windows/Linux binaries (macOS Apple Silicon macOS 15+ is the packaged release; Windows and Linux are build-from-source).
+- Must not fabricate testimonials, user counts, benchmarks, pricing, or unverified binaries. macOS 15+ on Apple Silicon is the packaged release, Windows 10/11 x64 is a packaged beta, and Linux is build-from-source.
+- Always label Windows as beta. Copy that isn't driven by release data must not claim a Windows download exists; the download card is the source of truth.
 
 ## Brand Commitments
 
@@ -44,12 +46,13 @@ Longplay is not a walled cloud service or proprietary media vault. Every video i
 ## Evidence on Hand
 
 - Real desktop app screenshots in `site/src/assets/images/`:
-  - `hero-library.jpg` (full VHS shelf view with handwritten labels, month dividers, and left album/search drawer)
+  - `hero-demo-poster.jpg` (first frame of the hero recording: tapes standing on the shelf)
   - `crop-spines.jpg` (close-up of stacked VHS spines with handwritten labels)
   - `chapters-full.jpg` (video playback view with chapter list and transport controls)
   - `crop-chapters-inspector.jpg` (chapter inspector panel)
   - `crop-transport-deck.jpg` (transport deck with chaptered scrub bar and amber counter)
   - `crop-drawer.jpg` (left search and albums drawer)
+- Silent app recording `site/src/assets/videos/hero-demo.mp4` (1280×882 H.264, cropped to the app's content): shelf, scene previews, playback, chapters and moments.
 - Two published blog posts in `site/src/content/blog/`.
 - Live GitHub Releases API data from `twofingerrightclick/HomeVideoLibrary`.
 - Existing site fonts in `site/src/assets/fonts/` (available if chosen, not mandatory for the redesign).

@@ -48,20 +48,27 @@ internal interface IUpdateBackend
 internal sealed class VelopackUpdateBackend : IUpdateBackend
 {
     public const string RepositoryUrl = "https://github.com/twofingerrightclick/HomeVideoLibrary";
-    public const string MacArm64Channel = "osx-arm64";
+
+    /// <summary>The Velopack channel packaged for this platform and architecture, or null when no package is published for it.
+    /// An explicit channel keeps each platform on its own feed within the shared GitHub release.</summary>
+    internal static string? Channel => (OperatingSystem.IsMacOS(), OperatingSystem.IsWindows(), RuntimeInformation.ProcessArchitecture) switch
+    {
+        (true, _, Architecture.Arm64) => "osx-arm64",
+        (_, true, Architecture.X64) => "win-x64",
+        _ => null,
+    };
 
     private readonly UpdateManager? _manager;
 
     public VelopackUpdateBackend()
     {
-        if (!OperatingSystem.IsMacOS() || RuntimeInformation.ProcessArchitecture != Architecture.Arm64)
-            return;
+        if (Channel is not { } channel) return;
 
         try
         {
             var prerelease = AppInfo.Version.Contains('-', StringComparison.Ordinal);
             var source = new GithubSource(RepositoryUrl, accessToken: null, prerelease: prerelease);
-            var options = new UpdateOptions { ExplicitChannel = MacArm64Channel };
+            var options = new UpdateOptions { ExplicitChannel = channel };
             var manager = new UpdateManager(source, options);
             if (manager.IsInstalled)
                 _manager = manager;
@@ -118,12 +125,12 @@ internal sealed class VelopackUpdateBackend : IUpdateBackend
     }
 }
 
-/// <summary>Thread-safe auto-updater for packaged Apple Silicon macOS builds. Silently disables itself for source builds
+/// <summary>Thread-safe auto-updater for packaged macOS (Apple Silicon) and Windows (x64) builds. Silently disables itself for source builds
 /// and unsupported platforms, prevents concurrent network operations, prepares graceful app shutdown before restarting,
 /// and preserves pending releases across transient errors.</summary>
 public sealed class AppUpdater
 {
-    private const string DisabledMessage = "Automatic updates are available in the packaged Apple Silicon macOS app.";
+    private const string DisabledMessage = "Automatic updates are available in the packaged app for macOS (Apple Silicon) and Windows (x64).";
     private readonly IUpdateBackend _backend;
     private readonly Func<Task<string?>> _prepareForRestart;
     private readonly Action _requestShutdown;
@@ -468,7 +475,7 @@ public sealed class AppUpdater
             $"{prefix}: GitHub rate limit reached. Try again later.",
         HttpRequestException { StatusCode: HttpStatusCode.NotFound } =>
             isCheck
-                ? $"{prefix}: no published macOS releases found yet."
+                ? $"{prefix}: no published releases found yet."
                 : $"{prefix}: the release file could not be found on GitHub.",
         HttpRequestException =>
             $"{prefix}: unable to reach GitHub. Check your internet connection.",

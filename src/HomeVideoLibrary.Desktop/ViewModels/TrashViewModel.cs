@@ -14,7 +14,7 @@ public sealed record TrashRequest(JobViewModel Job, Task Completion);
 public sealed class TrashViewModel : ViewModelBase
 {
     private const int MaxDetails = 40;
-    private const string UndoHint = "To undo, restore from the Trash and import again; albums are not kept.";
+    private static readonly string UndoHint = $"To undo, restore from {PlatformText.TheTrash} and import again; albums are not kept.";
     private readonly Func<LibraryModel?> _model;
     private readonly Func<LibraryModel, VideoRemover> _createRemover;
     private readonly ShelfViewModel _shelf;
@@ -39,7 +39,7 @@ public sealed class TrashViewModel : ViewModelBase
         _canStart = canStart; _status = status; _viewChanged = viewChanged;
         // Destructive commands act only on what the user can see: a selection the search or album hides stays put.
         MoveSelectedToTrashCommand = new AsyncCommand(_ => MoveToTrashAsync(_shelf.VisibleSelectedIds()),
-            () => _canStart() && Trashable(_shelf.VisibleSelectedIds()).Count > 0, context: "Move to Trash");
+            () => _canStart() && Trashable(_shelf.VisibleSelectedIds()).Count > 0, context: PlatformText.MoveToTrash);
         RemoveMissingCommand = new AsyncCommand(_ => RemoveMissingAsync(_shelf.VisibleSelectedIds()),
             () => _canStart() && HasMissingSelected, context: "Remove from library");
         _shelf.SelectionChanged += UpdateCommands;
@@ -70,9 +70,9 @@ public sealed class TrashViewModel : ViewModelBase
         if (_model() is not { } model || !_canStart()) return null;
         var videos = Trashable(videoIds);
         if (videos.Count == 0) return null;
-        if (!await _interaction.ConfirmAsync(new Confirmation("MOVE TO TRASH",
-                $"Move {Count(videos.Count)} to Trash? {Size(model, videos)} moves to the Trash. {UndoHint}",
-                Details(model, videos), "MOVE TO TRASH")))
+        if (!await _interaction.ConfirmAsync(new Confirmation(PlatformText.MoveToTrashKey,
+                $"Move {Count(videos.Count)} {PlatformText.ToTrash}? {Size(model, videos)} moves to {PlatformText.TheTrash}. {UndoHint}",
+                Details(model, videos), PlatformText.MoveToTrashKey)))
             return null;
         var ids = videos.Select(video => video.Id).ToArray();
         // Held before the page is left, so the video cannot be opened again while the page closes.
@@ -88,12 +88,12 @@ public sealed class TrashViewModel : ViewModelBase
         if (!left)
         {
             Release(ids);
-            _status("Nothing was moved to the Trash; the open video stayed open.");
+            _status($"Nothing was moved to {PlatformText.TheTrash}; the open video stayed open.");
             return null;
         }
         var next = _shelf.TapeAfter(ids);
         var remover = _createRemover(model);
-        var title = videos.Count == 1 ? $"Move “{videos[0].Label}” to Trash" : $"Move {videos.Count} videos to Trash";
+        var title = videos.Count == 1 ? $"Move “{videos[0].Label}” {PlatformText.ToTrash}" : $"Move {videos.Count} videos {PlatformText.ToTrash}";
         var batch = Enqueue(title, videos, remover.MoveToTrashAsync, "Moving");
         return new TrashRequest(batch.Job, FinishAsync(model, remover, videos, batch, next));
     }
@@ -126,7 +126,7 @@ public sealed class TrashViewModel : ViewModelBase
             var stranded = videos.Where(video => trash.Results.Any(result => result.VideoId == video.Id && result.Result == RemovalResult.Unavailable))
                 .ToArray();
             if (stranded.Length > 0 && ReferenceEquals(_model(), model) && _canStart() && await _interaction.ConfirmAsync(new Confirmation("DELETE PERMANENTLY",
-                    $"{Count(stranded.Length)} cannot go to the Trash because {(stranded.Length == 1 ? "its" : "their")} drive has none. " +
+                    $"{Count(stranded.Length)} cannot go to {PlatformText.TheTrash} because {(stranded.Length == 1 ? "its" : "their")} drive has none. " +
                     $"Delete {(stranded.Length == 1 ? "it" : "them")} permanently? {Size(model, stranded)} is deleted and cannot be restored.",
                     Details(model, stranded), "DELETE PERMANENTLY")))
             {
@@ -141,7 +141,7 @@ public sealed class TrashViewModel : ViewModelBase
             _viewChanged();
             _shelf.RequestFocus(id);
         }
-        catch (Exception exception) { AppErrors.Report(exception, "Move to Trash"); }
+        catch (Exception exception) { AppErrors.Report(exception, PlatformText.MoveToTrash); }
         finally { Release(videos.Select(video => video.Id)); }
     }
 
@@ -222,12 +222,12 @@ public sealed class TrashViewModel : ViewModelBase
             var one = labels.Length == 1;
             return group.Key switch
             {
-                RemovalResult.Trashed => $"Moved {Count(labels.Length)} to the Trash.",
+                RemovalResult.Trashed => $"Moved {Count(labels.Length)} to {PlatformText.TheTrash}.",
                 RemovalResult.Deleted => $"Deleted {Count(labels.Length)} permanently.",
                 RemovalResult.RemovedFromLibrary => $"Removed {Count(labels.Length)} from the library.",
                 RemovalResult.Locked => $"{Names(labels)} {(one ? "is" : "are")} open in another program; try again later.",
                 RemovalResult.Declined => $"Kept {Names(labels)}.",
-                RemovalResult.Unavailable => $"{Names(labels)} cannot go to the Trash on {(one ? "its" : "their")} drive.",
+                RemovalResult.Unavailable => $"{Names(labels)} cannot go to {PlatformText.TheTrash} on {(one ? "its" : "their")} drive.",
                 RemovalResult.Missing => $"{Names(labels)} {(one ? "has" : "have")} no file; use Remove from library.",
                 _ => string.Join(" ", group.Select(result => $"“{result.Label}”: {result.Error}")),
             };
