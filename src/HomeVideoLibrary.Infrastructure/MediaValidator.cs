@@ -56,6 +56,8 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
 {
     /// <summary>How far on each side of a boundary decoding is checked.</summary>
     public static readonly TimeSpan BoundaryRadius = TimeSpan.FromSeconds(2);
+    /// <summary>Longer than any sound packet.</summary>
+    private static readonly TimeSpan CutPacket = TimeSpan.FromSeconds(0.1);
     private static readonly TimeSpan PacketWindow = TimeSpan.FromSeconds(5);
 
     /// <summary>Decodes every video and audio stream without stopping at errors, which are counted instead, so a
@@ -102,7 +104,7 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
         if ((length - plannedDuration).Duration() > DecodeTolerance.ForEdit(timeline.FrameDuration).For(plannedDuration))
             throw new InvalidDataException(
                 $"The edited video is {length.TotalSeconds:0.###} s long; {plannedDuration.TotalSeconds:0.###} s was planned.");
-        await EnsurePacketsNearEndsAsync(path, timeline, cancellationToken);
+        await EnsurePacketsNearEndsAsync(path, timeline, boundaries, length, cancellationToken);
 
         var warnings = new List<string>();
         foreach (var boundary in boundaries)
@@ -166,16 +168,19 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
         }
     }
 
-    /// <summary>Every audio and video stream must have packets in the first or last few seconds; reading only those
-    /// windows keeps the check independent of the file's length.</summary>
-    private async Task EnsurePacketsNearEndsAsync(string path, MediaTimeline timeline, CancellationToken cancellationToken)
+    /// <summary>Every audio and video stream must have packets in the first or last few seconds, unless it is sound that the
+    /// sources lack there too; reading only those windows keeps the check independent of the file's length.</summary>
+    private async Task EnsurePacketsNearEndsAsync(string path, MediaTimeline timeline, IReadOnlyList<EditBoundary> boundaries, TimeSpan length,
+        CancellationToken cancellationToken)
     {
         var streams = await process.RunAsync(tools.Ffprobe, ["-v", "error", "-show_entries", "stream=index,codec_type", "-of", "json", path],
             TimeSpan.FromMinutes(5), cancellationToken);
         using var json = JsonDocument.Parse(streams.StandardOutput);
-        var required = json.RootElement.GetProperty("streams").EnumerateArray()
-            .Where(stream => stream.TryGetProperty("codec_type", out var type) && type.GetString() is "video" or "audio")
-            .Select(stream => stream.GetProperty("index").GetInt32()).ToHashSet();
+        int[] Indexes(string wanted) => json.RootElement.GetProperty("streams").EnumerateArray()
+            .Where(stream => stream.TryGetProperty("codec_type", out var type) && type.GetString() == wanted)
+            .Select(stream => stream.GetProperty("index").GetInt32()).ToArray();
+        var audio = Indexes("audio");
+        var required = Indexes("video").Concat(audio).ToHashSet();
         var lines = new LineSplitter(line =>
         {
             if (int.TryParse(line.Split(',')[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)) required.Remove(index);
@@ -185,8 +190,25 @@ public sealed class MediaValidator(MediaTools tools, MediaProcess process)
         await process.RunAsync(tools.Ffprobe, ["-v", "error", "-read_intervals", intervals, "-show_entries", "packet=stream_index",
             "-of", "csv=p=0", path], TimeSpan.FromMinutes(5), cancellationToken, lines.Append);
         lines.Append("\n");
-        if (required.Count > 0)
-            throw new InvalidDataException($"The edited video's stream {required.Min()} is empty.");
+        foreach (var stream in required.Order())
+            if (Array.IndexOf(audio, stream) is var track && (track < 0 || await HasSoundAsync(track, boundaries[0].Sources[0], atEnd: false) ||
+                    await HasSoundAsync(track, boundaries[^1].Sources[^1], atEnd: true)))
+                throw new InvalidDataException($"The edited video's stream {stream} is empty.");
+
+        // Whether the source has sound in the part of the window that is in the output, but for a packet a cut may leave out.
+        async Task<bool> HasSoundAsync(int track, DecodeWindow window, bool atEnd)
+        {
+            var end = window.Start + window.Length;
+            var from = (atEnd && window.Length > length ? end - length : window.Start) + CutPacket;
+            var to = (!atEnd && window.Length > length ? window.Start + length : end) - CutPacket;
+            var found = false;
+            var packets = new LineSplitter(line => found |= MediaProbe.TryParseSeconds(line.TrimEnd(','), out var pts) && pts >= from && pts < to);
+            await process.RunAsync(tools.Ffprobe, ["-v", "error", "-select_streams", $"a:{track}",
+                "-read_intervals", $"{MediaProbe.Seconds(Max(TimeSpan.Zero, from))}%{MediaProbe.Seconds(Max(TimeSpan.Zero, to))}",
+                "-show_entries", "packet=pts_time", "-of", "csv=p=0", window.Path], TimeSpan.FromMinutes(5), cancellationToken, packets.Append);
+            packets.Append("\n");
+            return found;
+        }
     }
 
     /// <summary>Decodes every video and audio stream to ffmpeg's null sink, the integrity check ffmpeg's documentation

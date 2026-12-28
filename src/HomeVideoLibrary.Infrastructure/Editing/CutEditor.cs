@@ -15,9 +15,15 @@ internal sealed class CutEditor(MediaTools tools, MediaProcess process, MediaPro
     private static readonly TimeSpan HalfMillisecond = TimeSpan.FromTicks(5_000);
     private readonly OtherTracks _otherTracks = new(commands);
 
+    /// <exception cref="ClipRangeException">A frame-accurate cut would keep no frame, because the range lies between two frames.</exception>
     public async Task<CutPlan> PlanTrimAsync(EditSource source, TimeSpan start, TimeSpan end, ClipCutMode mode,
-        CancellationToken cancellationToken) =>
-        (await PlanRangesAsync(source, [await ReadRangeAsync(source, start, end, cancellationToken)], mode, cancellationToken)).Plans[0];
+        CancellationToken cancellationToken)
+    {
+        var range = await ReadRangeAsync(source, start, end, cancellationToken);
+        if (mode == ClipCutMode.Precise && !range.HasFrame)
+            throw new ClipRangeException("There is no picture between those points. Move the in and out points further apart.");
+        return (await PlanRangesAsync(source, [range], mode, cancellationToken)).Plans[0];
+    }
 
     /// <summary>Plans one video made of <paramref name="kept"/>, the footage around a removed range. A part too short to
     /// hold a frame of a slow frame rate is removed too.</summary>
@@ -131,7 +137,7 @@ internal sealed class CutEditor(MediaTools tools, MediaProcess process, MediaPro
         var others = await _otherTracks.CopyAsync(source, spans, scratch, cancellationToken);
         var sync = shift == TimeSpan.Zero ? [] : parts[0].Mkv.Tracks.SelectMany(track => new[] { "--sync",
             string.Create(CultureInfo.InvariantCulture, $"{track.Id}:{-(long)Math.Round(shift.TotalMilliseconds)}") });
-        await commands.MkvMergeAsync(["--no-date", "-o", output, .. sync, "--no-chapters", picture, .. others],
+        await commands.MkvMergeAsync([.. MediaCommands.JoinedOutput, output, .. sync, "--no-chapters", picture, .. others],
             local => progress(0.7 + local * 0.3), cancellationToken);
         ScratchFiles.TryDelete(picture);
         return new CutOutput(spans.Select(span => span.Offset).ToArray(), duration);
@@ -236,9 +242,10 @@ internal sealed class CutEditor(MediaTools tools, MediaProcess process, MediaPro
         var timestamps = Path.Combine(scratch, "timestamps.txt");
         await TimestampFile.WriteAsync(timestamps, frameTimes, cancellationToken);
         var others = await _otherTracks.CopyAsync(source, kept.Zip(offsets, (plan, start) => Span(source, plan, start)).ToArray(), scratch, cancellationToken);
-        await commands.MkvMergeAsync(["--no-date", "-o", output, .. source.VideoTrack.HeaderArguments(0), "--timestamps", "0:" + timestamps,
+        await commands.MkvMergeAsync([.. MediaCommands.JoinedOutput, output, .. source.VideoTrack.HeaderArguments(0), "--timestamps", "0:" + timestamps,
             .. await VideoEncoding.JoinRawAsync(source.Video.CodecName, pieces, scratch, cancellationToken), .. others], local => progress(0.8 + local * 0.2), cancellationToken);
         await commands.SetVideoHeaderAsync(output, source.VideoTrack.DefaultDurationNanoseconds, source.Video.IsProgressive, cancellationToken);
+        await probe.EnsureFrameCountAsync(output, frameTimes.Count, cancellationToken);
         return new CutOutput(offsets, duration);
     }
 

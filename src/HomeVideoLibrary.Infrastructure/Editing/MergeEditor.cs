@@ -131,7 +131,7 @@ internal static class MergePlanner
         foreach (var (track, index) in (audioReference?.AudioTracks ?? []).Select((track, index) => (track, index)))
         {
             var matches = sources.Select(source => source.AudioTracks.Count > index &&
-                source.AudioTracks[index].AppendSignature == track.AppendSignature).ToArray();
+                source.AudioTracks[index].SoundSignature == track.SoundSignature).ToArray();
             var encoder = VideoEncoding.AudioEncoder(track);
             var canCopy = matches.All(match => match) || encoder is not null;
             audio.Add(new AudioTarget(track, encoder ?? ["aac", "-b:a", "192k"], canCopy ? track.Codec : "AAC"));
@@ -184,6 +184,8 @@ internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaP
     /// <summary>How late the joined sound and subtitles are written, until the final mux moves them back. Compressed sound
     /// starts with a silent packet before zero, and ffmpeg's concatenation would move a clip that starts before zero later.</summary>
     private static readonly TimeSpan JoinMargin = TimeSpan.FromSeconds(1);
+
+    private static readonly TimeSpan LongestPacket = TimeSpan.FromSeconds(0.1);
 
     /// <summary>Appends the clips with mkvmerge. Returns null, leaving no output, when mkvmerge judges the tracks
     /// incompatible. mkvmerge marks where each appended file starts with a generated chapter; those positions are
@@ -266,7 +268,7 @@ internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaP
         var others = plan.Audio.Count + plan.Subtitles.Count > 0 ? await JoinOtherTracksAsync(plan, lengths, scratch, cancellationToken) : null;
         progress(1 / 1.1);
 
-        var arguments = new List<string> { "--no-date", "-o", output };
+        List<string> arguments = [.. MediaCommands.JoinedOutput, output];
         // A copied clip's header (flags, display size, colour) describes the joined video; re-encoded video keeps only the language.
         var copied = plan.Clips.FirstOrDefault(clip => clip.CopyVideo)?.Source;
         arguments.AddRange(copied?.VideoTrack.HeaderArguments(0) ?? ["--language", "0:" + plan.Clips[0].Source.VideoTrack.Language]);
@@ -282,6 +284,7 @@ internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaP
         await commands.MkvMergeAsync(arguments, null, cancellationToken);
         await commands.SetVideoHeaderAsync(output, copied?.VideoTrack.DefaultDurationNanoseconds is > 0 and var nanoseconds ? nanoseconds
             : (copied?.FrameDuration ?? video.FrameDuration).Ticks * 100, video.Colour.IsProgressive, cancellationToken);
+        await probe.EnsureFrameCountAsync(output, timestamps.Count, cancellationToken);
         var joins = new List<TimeSpan>();
         var offset = TimeSpan.Zero;
         foreach (var length in lengths.Take(lengths.Count - 1)) joins.Add(offset += length);
@@ -318,22 +321,26 @@ internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaP
             {
                 var target = plan.Audio[track];
                 arguments.AddRange(["-map", choice.Kind == AudioSourceKind.Silence ? "1:a:0" : $"0:a:{choice.TrackIndex}"]);
-                if (choice.Kind == AudioSourceKind.Copy)
+                // Lossless sound is written again, which changes nothing but lets it stop exactly where the next clip's starts:
+                // a long packet would run into it.
+                if (choice.Kind == AudioSourceKind.Copy && !VideoEncoding.IsLosslessSound(target.Reference))
                     arguments.AddRange([$"-c:a:{track}", "copy"]);
                 else
                 {
                     arguments.AddRange([$"-c:a:{track}", target.Encoder[0], .. Retarget(target.Encoder.Skip(1), track)]);
-                    if (target.Reference.SamplingFrequency > 0)
-                        arguments.AddRange([$"-ar:a:{track}", target.Reference.SamplingFrequency.ToString(CultureInfo.InvariantCulture)]);
+                    var frequency = target.Reference.SamplingFrequency * (target.Reference.IsHighEfficiencyAac ? 2 : 1);
+                    if (frequency > 0) arguments.AddRange([$"-ar:a:{track}", frequency.ToString(CultureInfo.InvariantCulture)]);
                     if (target.Reference.Channels > 0)
                         arguments.AddRange([$"-ac:a:{track}", target.Reference.Channels.ToString(CultureInfo.InvariantCulture)]);
+                    arguments.AddRange([$"-filter:a:{track}", $"atrim=end={MediaProbe.Seconds(lengths[index] + await NextSoundDelayAsync(plan.Clips, index, track, cancellationToken))}"]);
                 }
             }
             for (var subtitle = 0; subtitle < plan.Subtitles.Count; subtitle++)
                 arguments.AddRange(["-map", $"0:s:{subtitle}", $"-c:s:{subtitle}", "copy"]);
+            // The first clip keeps the packet before its start; in a later one it would run into the clip before.
+            if (index > 0) arguments.AddRange(["-bsf:a", "noise=drop='lt(pts*tb\\,0)'"]);
             arguments.AddRange(["-vn", "-dn", "-output_ts_offset", MediaProbe.Seconds(JoinMargin), "-avoid_negative_ts", "disabled", "-f", "matroska", piece]);
             await commands.FfmpegAsync(arguments, lengths[index], null, cancellationToken);
-            // The first clip keeps the packet before its start; in a later one it would share its time with the clip before.
             var from = index == 0 ? TimeSpan.Zero : JoinMargin;
             var to = JoinMargin + lengths[index];
             list.AddRange([$"file '{Path.GetFileName(piece)}'", $"inpoint {MediaProbe.Seconds(from)}", $"outpoint {MediaProbe.Seconds(to)}", $"duration {MediaProbe.Seconds(to - from)}"]);
@@ -344,6 +351,15 @@ internal sealed class MergeEditor(MediaTools tools, MediaProcess process, MediaP
         await commands.FfmpegAsync(["-copyts", "-f", "concat", "-safe", "0", "-i", listPath, "-map", "0", "-c", "copy", "-avoid_negative_ts", "disabled", "-f", "matroska", joined],
             TimeSpan.Zero, null, cancellationToken);
         return joined;
+    }
+
+    /// <summary>How long after its picture the next clip's sound starts, up to one packet. The second half of a split video starts
+    /// with such a gap, and the end of the first half fills it.</summary>
+    private async Task<TimeSpan> NextSoundDelayAsync(IReadOnlyList<MergeClip> clips, int index, int track, CancellationToken cancellationToken)
+    {
+        if (index + 1 == clips.Count || clips[index + 1] is not { } next || next.Audio[track].Kind == AudioSourceKind.Silence) return TimeSpan.Zero;
+        var delay = await probe.ReadSoundStartAsync(next.Source.Path, next.Audio[track].TrackIndex, cancellationToken) - next.Source.Timeline.StartTime;
+        return delay is { } gap && gap > TimeSpan.Zero && gap <= LongestPacket ? gap : TimeSpan.Zero;
     }
 
     /// <summary>Binds per-codec options such as <c>-b:a</c> to one output audio stream.</summary>

@@ -86,6 +86,14 @@ public sealed class EditPlanningTests
         Assert.Equal(rendersVideo, plan.Clips[1].ReencodesVideo);
     }
 
+    [Theory]
+    [InlineData("119056e500", false)] // Plain AAC as ffmpeg writes it.
+    [InlineData("1190", false)]
+    [InlineData("138856e5a0", true)]
+    [InlineData("2b920800", true)]
+    public void OnlyHighEfficiencyAacIsRecognisedAsSuch(string codecPrivate, bool expected) =>
+        Assert.Equal(expected, new MkvTrack(1, "audio", "AAC", "A_AAC", codecPrivate, "", 0, 24_000, 2, 0, "und", new Dictionary<string, string>()).IsHighEfficiencyAac);
+
     /// <summary>A clip with one audio track whose codec configuration is unique, so mkvmerge would not be expected to
     /// append it. Tests make the first clip longer, so it sets the merged format.</summary>
     private static EditSource Clip(string codec = "h264", string profile = "High", int width = 1920, int height = 1080, string sar = "1:1",

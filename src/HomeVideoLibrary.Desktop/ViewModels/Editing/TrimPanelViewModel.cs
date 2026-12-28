@@ -162,15 +162,12 @@ public sealed class TrimPanelViewModel : ViewModelBase, IDisposable
         get
         {
             if (!HasValidRange || RangeStart is not { } start || RangeEnd is not { } end) return null;
-            if (IsRemoveMode)
-            {
-                var length = (end < _host.Source.Duration ? end : _host.Source.Duration) - start;
-                return $"Removes {ShortLength(length)} · keeps {ShortLength(_host.Source.Duration - length)}";
-            }
-            var kept = end - start;
-            var removed = _host.Source.Duration - kept;
-            if (removed <= TimeSpan.FromMilliseconds(50)) return $"Keeps full {ScrubTimeline.FormatTimestamp(kept)}";
-            return $"Keeps {ScrubTimeline.FormatTimestamp(kept)} · cuts {ShortLength(removed)}";
+            // An out point past the end means the end.
+            var length = (end < _host.Source.Duration ? end : _host.Source.Duration) - start;
+            var rest = _host.Source.Duration - length;
+            if (IsRemoveMode) return $"Removes {ShortLength(length)} · keeps {ShortLength(rest)}";
+            if (rest <= TimeSpan.FromMilliseconds(50)) return $"Keeps full {ScrubTimeline.FormatTimestamp(length)}";
+            return $"Keeps {ScrubTimeline.FormatTimestamp(length)} · cuts {ShortLength(rest)}";
         }
     }
 

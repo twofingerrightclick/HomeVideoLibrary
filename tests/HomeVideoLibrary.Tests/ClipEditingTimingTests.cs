@@ -151,7 +151,8 @@ public sealed class ClipEditingTimingTests(ClipEditingFixture fixture) : ClipEdi
         var output = Assert.Single(await editing.MergeAsync(await editing.SplitAsync(source, TimeSpan.FromSeconds(5), ""), "Whole"));
 
         await AssertEvenFramesAsync(catalog, output, 100);
-        await AssertTrackAsync(catalog, output, "a:0", await PacketsAsync(catalog, source, "a:0"), (0, 99, 0));
+        // No sound is lost or repeated, to within the whole milliseconds Matroska keeps.
+        Assert.InRange(await SoundSamplesAsync(catalog, source) - await SoundSamplesAsync(catalog, output), -48, 48);
     }
 
     [Theory]
@@ -275,6 +276,95 @@ public sealed class ClipEditingTimingTests(ClipEditingFixture fixture) : ClipEdi
 
         Assert.Equal(300, await FrameCountAsync(catalog, output));
         Assert.InRange((await PacketsAsync(catalog, output, "a:0"))[^1].Time, 9.9, 10.1);
+    }
+
+    [Fact]
+    public async Task AnExactTrimBetweenTwoFramesIsRefused()
+    {
+        var catalog = await CreateCatalogAsync();
+        var video = await EncodeAsync(catalog, "slow", ["-f", "lavfi", "-i", "testsrc2=size=160x90:rate=5:duration=4", .. Encode]);
+
+        await Assert.ThrowsAsync<ClipRangeException>(() => new ClipEditingService(catalog, _tools)
+            .PlanTrimAsync(video, TimeSpan.FromSeconds(1.05), TimeSpan.FromSeconds(1.15)));
+    }
+
+    [Fact]
+    public async Task ATrimThatStartsOneFrameBeforeAKeyframeCanBeEditedAgain()
+    {
+        var catalog = await CreateCatalogAsync();
+        var service = new ClipEditingService(catalog, _tools);
+        var video = await EncodeAsync(catalog, "video", ["-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10:duration=6", .. Sound,
+            "-c:v", "libx264", "-preset", "fast", "-crf", "16", "-g", "20", "-bf", "0", "-sc_threshold", "0", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]);
+        // The keyframe at 4 s has the same picture id as the re-encoded frame before it, so only a delimiter tells them apart.
+        var trim = Assert.Single(await service.TrimAsync(video, TimeSpan.FromSeconds(3.9), TimeSpan.FromSeconds(6), "Trim"));
+        var other = await EncodeAsync(catalog, "other", ["-f", "lavfi", "-i", "testsrc2=size=128x72:rate=10:duration=2", .. Sound, .. Encode, "-c:a", "aac", "-shortest"]);
+
+        var output = Assert.Single(await service.MergeAsync([trim, other], "Both"));
+
+        Assert.Equal(41, await FrameCountAsync(catalog, output));
+        Assert.Equal(41, (await DecodedFrameHashesAsync(catalog.GetVideoPath(output.RelativePath))).Count);
+    }
+
+    [Theory]
+    [InlineData("libmp3lame", "44100")]
+    [InlineData("libopus", "48000")]
+    [InlineData("flac", "48000")]
+    [InlineData("pcm_s16le", "48000")]
+    public async Task ClipsWhoseSoundPacketsCrossTheJoinCanBeMerged(string audioCodec, string rate)
+    {
+        var catalog = await CreateCatalogAsync();
+        var service = new ClipEditingService(catalog, _tools);
+        // The sound runs a little past the picture and starts with a packet before zero, as in an imported video.
+        Task<LibraryVideo> Clip(string name, string size, int frames) => EncodeAsync(catalog, name, ["-f", "lavfi", "-i",
+            string.Create(CultureInfo.InvariantCulture, $"testsrc2=size={size}:rate=30000/1001:duration={(frames - 0.5) * 1.001 / 30}"), .. Sound, .. Encode, "-c:a", audioCodec, "-ar", rate,
+            "-t", ((frames + 3) / 29.97).ToString(CultureInfo.InvariantCulture), "-avoid_negative_ts", "disabled"]);
+        var last = await Clip("last", "128x72", 40);
+
+        foreach (var frames in new[] { 67, 76, 85 })
+        {
+            var output = Assert.Single(await service.MergeAsync([await Clip($"clip {frames}", "160x90", frames), last], $"Both {frames}"));
+
+            Assert.Equal(frames + 40, await FrameCountAsync(catalog, output));
+            var times = (await PacketsAsync(catalog, output, "a:0")).Select(packet => packet.Time).ToArray();
+            Assert.Equal(times.Order(), times);
+        }
+    }
+
+    [Fact]
+    public async Task PartsWithoutTheVideosSoundCanBeKept()
+    {
+        var catalog = await CreateCatalogAsync();
+        var service = new ClipEditingService(catalog, _tools);
+        var video = await EncodeAsync(catalog, "short sound", ["-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10:duration=12",
+            "-f", "lavfi", "-i", "anoisesrc=duration=2", .. Encode, "-c:a", "aac"]);
+
+        var trim = Assert.Single(await service.TrimAsync(video, TimeSpan.FromSeconds(7), TimeSpan.FromSeconds(11), "Quiet"));
+
+        Assert.Equal(40, await FrameCountAsync(catalog, trim));
+        Assert.Equal(2, (await service.SplitAsync(video, TimeSpan.FromSeconds(6), "Halves")).Count);
+    }
+
+    [Fact]
+    public async Task ARawDvTapeMergesWithAnotherFormatAtItsRealFrameRate()
+    {
+        var catalog = await CreateCatalogAsync();
+        var raw = Path.Combine(_root, "tape.dv");
+        Directory.CreateDirectory(_root);
+        await RunFfmpegAsync(["-f", "lavfi", "-i", "testsrc2=size=720x480:rate=30000/1001:duration=2", "-f", "lavfi", "-i", "anoisesrc=duration=2:sample_rate=48000",
+            "-target", "ntsc-dv", raw]);
+        var tape = await EncodeAsync(catalog, "tape", ["-i", raw, "-c:v", "copy", "-c:a", "flac"]); // As the import does.
+        var phone = await EncodeAsync(catalog, "phone", ["-f", "lavfi", "-i", "testsrc2=size=160x90:rate=30:duration=1", .. Sound, .. Encode, "-c:a", "aac", "-shortest"]);
+
+        var output = Assert.Single(await new ClipEditingService(catalog, _tools).MergeAsync([tape, phone], "Both"));
+
+        Assert.InRange(await FrameCountAsync(catalog, output), 88, 92);
+    }
+
+    private async Task<long> SoundSamplesAsync(LibraryCatalog catalog, LibraryVideo video)
+    {
+        var raw = Path.Combine(_root, Guid.NewGuid() + ".s16");
+        await RunFfmpegAsync(["-i", catalog.GetVideoPath(video.RelativePath), "-map", "0:a:0", "-ac", "1", "-f", "s16le", raw]);
+        return new FileInfo(raw).Length / 2;
     }
 
     private Task<LibraryVideo> EncodeAsync(LibraryCatalog catalog, string name, string[] arguments) =>

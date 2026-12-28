@@ -37,7 +37,9 @@ internal static class VideoEncoding
     public static (string Filter, string Format)? AnnexB(string codecName) => codecName switch
     {
         // The first filter writes parameter sets before IDR frames only, and an open-GOP piece starts with another keyframe.
-        "h264" => ("h264_mp4toannexb,dump_extra=freq=keyframe", "h264"),
+        // A delimiter starts every frame, because mkvmerge may take two IDR frames in a row, which an earlier edit can
+        // leave, for one picture.
+        "h264" => ("h264_mp4toannexb,dump_extra=freq=keyframe,h264_metadata=aud=insert", "h264"),
         "hevc" => ("hevc_mp4toannexb", "hevc"),
         _ => null,
     };
@@ -114,9 +116,14 @@ internal static class VideoEncoding
 
     private static bool Known(string value) => value.Length > 0 && value != "unknown" && value != "reserved";
 
+    /// <summary>Whether <see cref="AudioEncoder"/> writes <paramref name="track"/>'s codec again without losing anything.</summary>
+    public static bool IsLosslessSound(MkvTrack track) => track.CodecId is "A_FLAC" or "A_PCM/INT/LIT" or "A_PCM/INT/BIG";
+
     /// <summary>The ffmpeg encoder that writes <paramref name="track"/>'s codec, or null when there is none worth using.</summary>
     public static IReadOnlyList<string>? AudioEncoder(MkvTrack track) => track.CodecId switch
     {
+        // ffmpeg has no HE-AAC encoder, and plain AAC under an HE-AAC header plays late.
+        "A_AAC" when track.IsHighEfficiencyAac => null,
         "A_AAC" or "A_AAC/MPEG4/LC" or "A_AAC/MPEG2/LC" => ["aac", "-b:a", "192k"],
         "A_AC3" => ["ac3", "-b:a", "384k"],
         "A_EAC3" => ["eac3", "-b:a", "384k"],

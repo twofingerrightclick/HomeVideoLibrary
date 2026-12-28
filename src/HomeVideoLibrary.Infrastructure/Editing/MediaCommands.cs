@@ -36,6 +36,10 @@ internal sealed class MediaCommands(MediaTools tools, MediaProcess process)
         return warnings;
     }
 
+    /// <summary>mkvmerge options for an output whose sound is laid along a joined picture. By default several sound packets share
+    /// one block with one time, and players space them evenly, which is wrong next to a join.</summary>
+    public static readonly IReadOnlyList<string> JoinedOutput = ["--no-date", "--disable-lacing", "-o"];
+
     /// <summary>Completes the first video track's header in a file joined from raw pieces, which this process owns: the nominal
     /// frame duration, which mkvmerge derives from a timestamp file's millisecond values (83 ms for 12 fps) and players show
     /// as the frame rate, and that the video is progressive, which raw HEVC does not say. The frames are not touched.</summary>

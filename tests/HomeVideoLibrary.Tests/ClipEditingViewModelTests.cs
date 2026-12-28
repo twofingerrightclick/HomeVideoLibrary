@@ -564,6 +564,16 @@ public sealed class ClipEditingViewModelTests
     }
 
     [Fact]
+    public void AnOutPointPastTheEndIsSummarisedAsTheEnd()
+    {
+        var panel = Panel();
+        panel.InText = "4:00";
+        panel.OutText = "99:00";
+
+        Assert.Equal("Keeps 6:00 · cuts 4:00", panel.RangeSummary);
+    }
+
+    [Fact]
     public async Task PreviewSelectionPlaysFromInAndPausesAtOut()
     {
         var panel = Panel();
