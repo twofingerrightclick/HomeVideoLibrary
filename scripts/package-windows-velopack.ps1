@@ -58,7 +58,7 @@ try {
     # The Windows runners and python.org installs have "python"; "python3" there can be the Store's placeholder.
     $python = $IsWindows ? 'python' : 'python3'
     & $python (Join-Path $PSScriptRoot 'collect-macos-managed-notices.py') `
-        (Join-Path $repo 'src/HomeVideoLibrary.Desktop/obj/project.assets.json') (Join-Path $app 'licenses/managed')
+        (Join-Path $repo 'src/HomeVideoLibrary.Desktop/obj/project.assets.json') (Join-Path $app 'licenses/managed') $runtime
 
     [ordered]@{
         version = $Version; buildNumber = $BuildNumber; gitRevision = $revision; releaseTag = $tag
@@ -74,6 +74,7 @@ try {
         'native/vlc/plugins/codec/libavcodec_plugin.dll', 'native/vlc/plugins/demux/libmkv_plugin.dll'
         'native/vlc/plugins/video_output/libdirect3d11_plugin.dll', 'native/vlc/plugins/audio_output/libmmdevice_plugin.dll'
         'licenses/THIRD PARTY.txt', 'licenses/native-manifest.json', 'licenses/managed/manifest.json'
+        'licenses/managed/dotnet-runtime/LICENSE.TXT', 'licenses/managed/dotnet-runtime/THIRD-PARTY-NOTICES.TXT'
         'licenses/FFmpeg/LICENSE.txt', 'licenses/MKVToolNix/COPYING.txt', 'licenses/LibVLC/VLC-COPYING.txt', 'licenses/OpenAL Soft/COPYING.txt'
     )
     $missing = @($required | Where-Object { -not (Test-Path -LiteralPath (Join-Path $app $_) -PathType Leaf) })

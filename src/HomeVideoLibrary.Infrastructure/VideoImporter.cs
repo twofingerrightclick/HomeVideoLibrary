@@ -211,7 +211,7 @@ public sealed class VideoImporter(LibraryCatalog catalog, MediaTools tools, Medi
     private async Task<MatroskaInspection> InspectMatroskaAsync(string sourcePath, CancellationToken cancellationToken)
     {
         var identify = await _process.RunAsync(tools.MkvMerge, ["-J", sourcePath], ProbeTimeout, cancellationToken);
-        if (identify.ExitCode > 1)
+        if (!identify.MkvToolNixSucceeded)
             throw new InvalidDataException("The MKV cannot be read. " + MediaErrors.Summarize(identify.StandardOutput));
         var mkv = MkvInfo.Parse(identify.StandardOutput);
         var timeline = await MediaProbe.ReadTimelineAsync(_process, tools, sourcePath, cancellationToken);

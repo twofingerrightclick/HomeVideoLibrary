@@ -9,26 +9,32 @@ using static HomeVideoLibrary.Tests.TestLibrary;
 
 namespace HomeVideoLibrary.Tests;
 
-public sealed class EditorNavigationTests : IDisposable
+public sealed class EditorNavigationTests : IAsyncLifetime
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "hvl-navigation-" + Guid.NewGuid().ToString("N"));
     private readonly FakeMatroska _files = new();
     private readonly Metadata _metadata = new();
     private readonly FakeInteraction _interaction = new();
+    private readonly List<MainWindowViewModel> _opened = [];
 
     private LibraryPaths Library => new(Path.Combine(_root, "library"));
 
-    private MainWindowViewModel NewViewModel() => new(new MainWindowDependencies
+    private MainWindowViewModel NewViewModel()
     {
-        Interaction = _interaction,
-        Settings = new LibrarySettings(Path.Combine(_root, "settings.json")),
-        CreateServices = _ => new LibraryServices(_files, _metadata),
-        CreateClipEditing = _ => new BlockingClipEditing(),
-        FindUnavailableTools = _ => Task.FromResult<IReadOnlyList<string>>([]),
-        SweepScratch = (_, _) => Task.CompletedTask,
-        CreatePlayback = () => new Playback(),
-        Post = action => action(),
-    });
+        var viewModel = new MainWindowViewModel(new MainWindowDependencies
+        {
+            Interaction = _interaction,
+            Settings = new LibrarySettings(Path.Combine(_root, "settings.json")),
+            CreateServices = _ => new LibraryServices(_files, _metadata),
+            CreateClipEditing = _ => new BlockingClipEditing(),
+            FindUnavailableTools = _ => Task.FromResult<IReadOnlyList<string>>([]),
+            SweepScratch = (_, _) => Task.CompletedTask,
+            CreatePlayback = () => new Playback(),
+            Post = action => action(),
+        });
+        _opened.Add(viewModel);
+        return viewModel;
+    }
 
     private async Task<(MainWindowViewModel ViewModel, LibraryVideo Video)> OpenLibraryAsync()
     {
@@ -392,8 +398,11 @@ public sealed class EditorNavigationTests : IDisposable
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    public void Dispose()
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
     {
+        foreach (var viewModel in _opened) await viewModel.ReleaseLibraryAsync(); // Windows cannot delete a locked library.
         DeleteDirectory(_root);
         DeleteDirectory(_files.OutputDirectory);
     }

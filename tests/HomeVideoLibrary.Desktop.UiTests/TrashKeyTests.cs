@@ -14,10 +14,11 @@ namespace HomeVideoLibrary.Desktop.UiTests;
 
 /// <summary>Which delete key does what, and where focus goes after a trash. Confirmations are declined unless a test
 /// agrees, and the only Trash that moves anything moves the test's own placeholder files into its temporary directory.</summary>
-public sealed class TrashKeyTests : IDisposable
+public sealed class TrashKeyTests : IAsyncLifetime
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "hvl-trash-keys-" + Guid.NewGuid().ToString("N"));
     private readonly DecliningInteraction _interaction = new();
+    private MainWindowViewModel? _opened;
 
     private async Task<(MainWindow Window, MainWindowViewModel ViewModel, ListBox List, Guid[] Videos)> ShowAsync(IFileTrash? trash = null)
     {
@@ -45,6 +46,7 @@ public sealed class TrashKeyTests : IDisposable
             SweepScratch = (_, _) => Task.CompletedTask,
             Trash = trash ?? new RefusingTrash(),
         });
+        _opened = viewModel;
         var window = new MainWindow { DataContext = viewModel, Width = 1440, Height = 900 };
         window.Show();
         await WaitUntilAsync(() => viewModel.HasLibrary && viewModel.Import.CanImport);
@@ -142,8 +144,11 @@ public sealed class TrashKeyTests : IDisposable
         (Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control) == KeyModifiers.Meta
             ? RawInputModifiers.Meta : RawInputModifiers.Control;
 
-    public void Dispose()
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
     {
+        if (_opened is { } opened) await opened.ReleaseLibraryAsync(); // Windows cannot delete a locked library.
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 

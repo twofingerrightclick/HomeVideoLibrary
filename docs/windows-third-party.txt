@@ -36,7 +36,8 @@ OpenAL Soft 1.23.1 (soft_oal.dll)
 
 .NET runtime, Avalonia, LibVLCSharp, SQLite, Velopack and other NuGet packages
   Exact versions, licence identifiers and the notices the packages carry are
-  in licenses\managed.
+  in licenses\managed. The .NET runtime's licence and third-party notices are
+  in licenses\managed\dotnet-runtime.
 
 The licence texts are in the licenses folder beside this file.
 licenses\native-manifest.json records each download's URL and SHA-256 and the

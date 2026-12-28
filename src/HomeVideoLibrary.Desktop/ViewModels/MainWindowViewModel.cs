@@ -532,7 +532,7 @@ public sealed class MainWindowViewModel : ViewModelBase
     }
 
     /// <summary>Stops work on the open library and gives up its lock. The lock is released even if stopping fails.</summary>
-    private async Task ReleaseLibraryAsync()
+    internal async Task ReleaseLibraryAsync()
     {
         try { await Settings.StopIndexAsync(); }
         finally

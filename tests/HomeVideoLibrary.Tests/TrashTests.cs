@@ -9,11 +9,12 @@ using static HomeVideoLibrary.Tests.TestLibrary;
 
 namespace HomeVideoLibrary.Tests;
 
-public sealed class TrashTests : IDisposable
+public sealed class TrashTests : IAsyncLifetime
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "hvl-trash-vm-" + Guid.NewGuid().ToString("N"));
     private readonly FakeMatroska _files = new();
     private readonly FakeInteraction _interaction = new();
+    private readonly List<MainWindowViewModel> _opened = [];
     private readonly FakeTrash _trash;
     /// <summary>When set, a page's player closes only once it completes.</summary>
     private TaskCompletionSource? _playerClosing;
@@ -41,6 +42,7 @@ public sealed class TrashTests : IDisposable
             Trash = _trash,
             Post = action => action(),
         });
+        _opened.Add(viewModel);
         await viewModel.OpenLibraryAsync(catalog.Paths.RootDirectory);
         await viewModel.Settings.RefreshIndexAsync();
         return (viewModel, [.. videos]);
@@ -165,7 +167,7 @@ public sealed class TrashTests : IDisposable
         await request!.Completion;
 
         Assert.Equal(JobState.Succeeded, request.Job.State);
-        Assert.Equal("Moved 1 video to the Trash. “second” is open in another program; try again later.", request.Job.StatusText);
+        Assert.Equal($"Moved 1 video to {PlatformText.TheTrash}. “second” is open in another program; try again later.", request.Job.StatusText);
         Assert.Equal([videos[1].Id], vm.Shelf.Tapes.Select(tape => tape.Id));
         Assert.True(File.Exists(PathOf(vm, videos[1])));
         Assert.Single(_interaction.Confirmations);
@@ -367,8 +369,11 @@ public sealed class TrashTests : IDisposable
         await (await running.HoldAsync(Guid.NewGuid(), CancellationToken.None)).DisposeAsync();
     }
 
-    public void Dispose()
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
     {
+        foreach (var viewModel in _opened) await viewModel.ReleaseLibraryAsync(); // Windows cannot delete a locked library.
         DeleteDirectory(_root);
         DeleteDirectory(_files.OutputDirectory);
     }

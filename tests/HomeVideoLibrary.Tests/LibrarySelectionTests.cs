@@ -7,12 +7,13 @@ using static HomeVideoLibrary.Tests.TestLibrary;
 
 namespace HomeVideoLibrary.Tests;
 
-public sealed class LibrarySelectionTests : IDisposable
+public sealed class LibrarySelectionTests : IAsyncLifetime
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "hvl-selection-" + Guid.NewGuid().ToString("N"));
     private readonly FakeMatroska _files = new();
     private readonly List<string> _unavailableTools = [];
     private readonly FakeInteraction _interaction = new();
+    private readonly List<MainWindowViewModel> _opened = [];
     private Func<LibraryCatalog, IVideoImporter>? _importer;
 
     private async Task<(MainWindowViewModel ViewModel, LibraryVideo[] Videos)> OpenAsync(params string[] names)
@@ -31,6 +32,7 @@ public sealed class LibrarySelectionTests : IDisposable
             SweepScratch = (_, _) => Task.CompletedTask,
             Post = action => action(),
         });
+        _opened.Add(viewModel);
         await viewModel.OpenLibraryAsync(catalog.Paths.RootDirectory);
         await viewModel.Settings.RefreshIndexAsync();
         return (viewModel, [.. videos]);
@@ -499,8 +501,11 @@ public sealed class LibrarySelectionTests : IDisposable
         public Task<VideoThumbnail> CaptureThumbnailAsync(LibraryVideo video, TimeSpan position, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    public void Dispose()
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
     {
+        foreach (var viewModel in _opened) await viewModel.ReleaseLibraryAsync(); // Windows cannot delete a locked library.
         DeleteDirectory(_root);
         DeleteDirectory(_files.OutputDirectory);
     }

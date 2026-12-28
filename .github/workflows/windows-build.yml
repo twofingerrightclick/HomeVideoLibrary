@@ -154,6 +154,6 @@ jobs:
         with:
           name: velopack-win-x64
           path: ${{ runner.temp }}/velopack-releases
-          retention-days: 1
+          retention-days: 7 # A failed publish job can be re-run later.
           compression-level: 0
           if-no-files-found: error

@@ -2,7 +2,7 @@ Home Video Library — native component notices (local build)
 
 This package includes FFmpeg/ffprobe, MKVToolNix, LibVLC 3 and VLC plugins,
 QtCore, and their native dependencies. It also includes the .NET runtime,
-Avalonia, LibVLCSharp, SQLite, and other NuGet dependencies.
+Avalonia, LibVLCSharp, SQLite, OpenAL Soft, and other NuGet dependencies.
 
 Contents/Resources/Native/manifest.json records native versions, original
 paths and SHA-256 hashes, original load commands, and component provenance.
@@ -19,6 +19,14 @@ do not treat that complete tree as LGPL-only. QtCore is included as a
 dynamic dependency of the MKV command-line tools. Its available open-source
 licensing includes LGPLv3, subject to its terms. Consult each component's
 exact notices and build configuration.
+
+OpenAL Soft 1.23.1 (libopenal.dylib, beside the app's .NET files) comes from
+the NuGet package Silk.NET.OpenAL.Soft.Native 1.23.1 and is LGPL-2.0-or-later.
+Its license text is OpenAL-Soft-COPYING.txt in Licenses/Upstream; its source is
+at https://github.com/kcat/openal-soft/releases/tag/1.23.1
+
+The .NET runtime's license and third-party notices are in
+Contents/Resources/ManagedNotices/dotnet-runtime.
 
 This is a locally assembled test build, NOT a completed public-release
 license compliance package. Before distributing binaries to others:

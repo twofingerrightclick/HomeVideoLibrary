@@ -56,10 +56,8 @@ public static class LibraryPublisher
             foreach (var (video, staged) in items)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await using (var stream = new FileStream(staged, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                    stream.Flush(flushToDisk: true);
                 var path = catalog.Paths.PendingVideoPath(video.Id);
-                DurableFile.Move(staged, path);
+                await MoveToPendingAsync(staged, path, cancellationToken);
                 pending.Add((video, path));
             }
             await catalog.AddBatchDurablyAsync(items.Select(item => item.Video).ToArray(), cancellationToken);
@@ -169,6 +167,9 @@ public static class LibraryPublisher
         IReadOnlyList<string> unregistered = [];
         if (since is { } previous)
         {
+            // Windows stamps files from a clock that ticks every 16 ms, so a file written just after the last check can
+            // carry a slightly earlier time.
+            previous -= TimeSpan.FromMilliseconds(20);
             var registered = await catalog.ListRelativePathsAsync(cancellationToken);
             unregistered = new DirectoryInfo(catalog.Paths.VideosDirectory).EnumerateFiles("*.mkv")
                 .Where(file => !file.Name.StartsWith('.') && file.LastWriteTimeUtc >= previous && !registered.Contains("Videos/" + file.Name))
@@ -205,6 +206,33 @@ public static class LibraryPublisher
         foreach (var ((_, path), row) in pending.Zip(committed))
             if (!row) ScratchFiles.TryDelete(path);
         return false;
+    }
+
+    /// <summary>Flushes a finished file and moves it to its pending path. Like the final rename, it waits a few seconds for
+    /// an indexer or virus scanner to let go of the new file. A failure after the move is not retried.</summary>
+    private static async Task MoveToPendingAsync(string staged, string pending, CancellationToken cancellationToken)
+    {
+        foreach (var delay in RenameRetries)
+        {
+            try
+            {
+                FlushAndMove();
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && File.Exists(staged) && !File.Exists(pending))
+            {
+                Trace.TraceWarning($"Could not move {staged} to {pending} yet: {exception.Message}");
+            }
+            await Task.Delay(delay, cancellationToken);
+        }
+        FlushAndMove();
+
+        void FlushAndMove()
+        {
+            using (var stream = new FileStream(staged, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                stream.Flush(flushToDisk: true);
+            DurableFile.Move(staged, pending);
+        }
     }
 
     /// <summary>Renames a committed video to its catalog path. Another finisher may win the race, which counts as

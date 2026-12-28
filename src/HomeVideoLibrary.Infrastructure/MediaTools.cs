@@ -10,8 +10,12 @@ public sealed partial record MediaTools(string Ffmpeg, string Ffprobe)
     public static readonly Version MinimumFfmpeg = new(5, 1);
 
     /// <summary>MKVToolNix 50 has everything the edits use: append with generated chapters, v2 timestamp files and
-    /// <c>--ui-language en_US</c>.</summary>
+    /// <c>--ui-language</c> with <see cref="MkvToolNixEnglish"/>.</summary>
     public static readonly Version MinimumMkvToolNix = new(50, 0);
+
+    /// <summary>MKVToolNix's <c>--ui-language</c> name for English. Its Windows builds know only "en", the others only
+    /// "en_US", and either refuses the other's name.</summary>
+    public static string MkvToolNixEnglish => OperatingSystem.IsWindows() ? "en" : "en_US";
 
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
     // Only successes are cached: a failure may be a slow first launch or a tool installed while the app runs.
